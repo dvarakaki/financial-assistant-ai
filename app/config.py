@@ -94,14 +94,17 @@ def validar_config() -> list[str]:
 
 
 def _problema_mongodb_uri() -> str | None:
-    """Explica por que a MONGODB_URI não serve, sem mostrar a senha: só o
-    tamanho e o que vem antes de "mongodb", que nunca é segredo."""
+    """Explica por que a MONGODB_URI não serve sem mostrar nenhum trecho dela:
+    o que vem antes de "mongodb" pode ser a senha colada por engano."""
     uri = MONGODB_URI or ""
     if uri.startswith(("mongodb://", "mongodb+srv://")):
         return None
     pos = uri.find("mongodb")
     if pos > 0:
-        return f"MONGODB_URI tem texto antes de 'mongodb': {uri[:min(pos, 20)]!r}"
+        antes = uri[:pos]
+        return (f"MONGODB_URI tem {pos} caractere(s) antes de 'mongodb' "
+                f"({antes.count(chr(10))} quebra(s) de linha). Apague tudo o "
+                f"que vem antes de mongodb+srv:// no painel.")
     return (f"MONGODB_URI precisa começar com mongodb+srv:// "
             f"(o valor tem {len(uri)} caracteres e não contém 'mongodb')")
 
