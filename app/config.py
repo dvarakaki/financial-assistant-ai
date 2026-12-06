@@ -1,4 +1,5 @@
 import os
+import re
 from pathlib import Path
 from dotenv import load_dotenv
 
@@ -13,50 +14,62 @@ FAQ_PDF_PATH = DATA_DIR / "FAQ_assessor_v1.1.pdf"
 # Carrega as chaves do .env ao iniciar a API, independente do diretório atual.
 load_dotenv(BASE_DIR / ".env")
 
-GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
-GROQ_API_KEY   = os.getenv("GROQ_API_KEY")
+
+def _env(nome: str, padrao: str | None = None) -> str | None:
+    """os.getenv que perdoa sobras de copiar e colar no painel do Render:
+    espaços e quebras de linha nas pontas, aspas em volta e o "NOME=" junto."""
+    valor = os.getenv(nome)
+    if valor is None:
+        return padrao
+    valor = re.sub(rf"^\s*{nome}\s*=", "", valor).strip()
+    if len(valor) >= 2 and valor[0] == valor[-1] and valor[0] in "\"'":
+        valor = valor[1:-1].strip()
+    return valor or padrao
+
+GEMINI_API_KEY = _env("GEMINI_API_KEY")
+GROQ_API_KEY   = _env("GROQ_API_KEY")
 # Juiz de fidelidade (etapa 7). Fora de OBRIGATORIAS: sem a chave o servidor
 # sobe e o juiz troca toda resposta pela frase fixa.
-TYPESAFE_API_KEY = os.getenv("TYPESAFE_API_KEY")
-DATABASE_URL   = os.getenv("DATABASE_URL")
-MONGODB_URI    = os.getenv("MONGODB_URI", "mongodb://localhost:27017")
-QDRANT_URL     = os.getenv("QDRANT_URL")
-QDRANT_API_KEY = os.getenv("QDRANT_API_KEY")
+TYPESAFE_API_KEY = _env("TYPESAFE_API_KEY")
+DATABASE_URL   = _env("DATABASE_URL")
+MONGODB_URI    = _env("MONGODB_URI", "mongodb://localhost:27017")
+QDRANT_URL     = _env("QDRANT_URL")
+QDRANT_API_KEY = _env("QDRANT_API_KEY")
 
-GOOGLE_OAUTH_CREDENTIALS = os.getenv(
+GOOGLE_OAUTH_CREDENTIALS = _env(
     "GOOGLE_OAUTH_CREDENTIALS",
     str(BASE_DIR / "gcp-oauth.keys.json"),
 )
-GOOGLE_CALENDAR_MCP_URL = os.getenv(
+GOOGLE_CALENDAR_MCP_URL = _env(
     "GOOGLE_CALENDAR_MCP_URL",
     "https://calendarmcp.googleapis.com/mcp/v1",
 )
-GOOGLE_CALENDAR_ACCESS_TOKEN = os.getenv("GOOGLE_CALENDAR_ACCESS_TOKEN")
+GOOGLE_CALENDAR_ACCESS_TOKEN = _env("GOOGLE_CALENDAR_ACCESS_TOKEN")
 
 # WhatsApp (Cloud API da Meta). Fora de OBRIGATORIAS: sem estas variáveis o
 # servidor sobe normalmente e só a rota /webhook/whatsapp fica desligada.
-WHATSAPP_TOKEN           = os.getenv("WHATSAPP_TOKEN")
-WHATSAPP_PHONE_NUMBER_ID = os.getenv("WHATSAPP_PHONE_NUMBER_ID")
-WHATSAPP_APP_SECRET      = os.getenv("WHATSAPP_APP_SECRET")
-WHATSAPP_VERIFY_TOKEN    = os.getenv("WHATSAPP_VERIFY_TOKEN")
-WHATSAPP_GRAPH_VERSION   = os.getenv("WHATSAPP_GRAPH_VERSION", "v23.0")
+WHATSAPP_TOKEN           = _env("WHATSAPP_TOKEN")
+WHATSAPP_PHONE_NUMBER_ID = _env("WHATSAPP_PHONE_NUMBER_ID")
+WHATSAPP_APP_SECRET      = _env("WHATSAPP_APP_SECRET")
+WHATSAPP_VERIFY_TOKEN    = _env("WHATSAPP_VERIFY_TOKEN")
+WHATSAPP_GRAPH_VERSION   = _env("WHATSAPP_GRAPH_VERSION", "v23.0")
 # Só estes números conversam com o bot (só dígitos, com DDI, separados por vírgula).
 WHATSAPP_NUMEROS_PERMITIDOS = {
     "".join(c for c in numero if c.isdigit())
-    for numero in os.getenv("WHATSAPP_NUMEROS_PERMITIDOS", "").split(",")
+    for numero in _env("WHATSAPP_NUMEROS_PERMITIDOS", "").split(",")
     if numero.strip()
 }
 # Minutos sem mensagem até a conversa ser encerrada (e virar resumo na memória).
-WHATSAPP_SESSAO_MINUTOS = int(os.getenv("WHATSAPP_SESSAO_MINUTOS", "60"))
+WHATSAPP_SESSAO_MINUTOS = int(_env("WHATSAPP_SESSAO_MINUTOS", "60"))
 # Quando ligado, quem chega por túnel/proxy (ngrok, cloudflared, Render...) só
 # enxerga /webhook/whatsapp e /health: /chat, /perfil e /monitor não têm login.
-PROTEGER_ROTAS_EXTERNAS = os.getenv("PROTEGER_ROTAS_EXTERNAS", "true").lower() != "false"
+PROTEGER_ROTAS_EXTERNAS = _env("PROTEGER_ROTAS_EXTERNAS", "true").lower() != "false"
 # Login do chat web quando ele roda num servidor (Render). Com ACESSO_WEB_SENHA
 # preenchida, quem chega de fora vê /, /chat, /perfil e /monitor depois de
 # digitar usuário e senha (o navegador mostra a caixa de login). Vazia, vale a
 # regra de PROTEGER_ROTAS_EXTERNAS acima.
-ACESSO_WEB_USUARIO = os.getenv("ACESSO_WEB_USUARIO", "assessor")
-ACESSO_WEB_SENHA   = os.getenv("ACESSO_WEB_SENHA", "")
+ACESSO_WEB_USUARIO = _env("ACESSO_WEB_USUARIO", "assessor")
+ACESSO_WEB_SENHA   = _env("ACESSO_WEB_SENHA", "")
 
 OBRIGATORIAS = {
     "GEMINI_API_KEY": GEMINI_API_KEY,
@@ -75,5 +88,26 @@ def validar_config() -> list[str]:
             problemas.append(f"Variável ausente no .env: {nome}")
     if not FAQ_PDF_PATH.exists():
         problemas.append(f"PDF do FAQ não encontrado em: {FAQ_PDF_PATH}")
+    if _problema_mongodb_uri():
+        problemas.append(_problema_mongodb_uri())
     return problemas
+
+
+def _problema_mongodb_uri() -> str | None:
+    """Explica por que a MONGODB_URI não serve, sem mostrar a senha: só o
+    tamanho e o que vem antes de "mongodb", que nunca é segredo."""
+    uri = MONGODB_URI or ""
+    if uri.startswith(("mongodb://", "mongodb+srv://")):
+        return None
+    pos = uri.find("mongodb")
+    if pos > 0:
+        return f"MONGODB_URI tem texto antes de 'mongodb': {uri[:min(pos, 20)]!r}"
+    return (f"MONGODB_URI precisa começar com mongodb+srv:// "
+            f"(o valor tem {len(uri)} caracteres e não contém 'mongodb')")
+
+
+# Avisa já no import: memory.py conecta no Mongo antes de o main.py imprimir
+# os problemas de validar_config(), e o erro do pymongo não diz o que veio.
+if _problema_mongodb_uri():
+    print(f"[config] ATENÇÃO: {_problema_mongodb_uri()}")
 
