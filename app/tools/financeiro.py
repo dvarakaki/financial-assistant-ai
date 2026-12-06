@@ -72,6 +72,7 @@ def _execute_select(query: str, params: tuple = ()) -> Optional[list]:
         columns = [desc[0] for desc in cur.description]
         return [dict(zip(columns, row)) for row in cur.fetchall()]
     except Exception as e:
+        print(f"[financeiro] leitura falhou: {type(e).__name__}: {e}")
         return None
     finally:
         if cur:
@@ -118,6 +119,7 @@ def add_transaction(
             new_id, occurred = cur.fetchone()
         return {"status": "ok", "id": new_id, "occurred_at": str(occurred)}
     except Exception as e:
+        print(f"[financeiro] add_transaction falhou: {type(e).__name__}: {e}")
         return {"status": "error", "message": "Não foi possível registrar a transação no momento."}
 
 @tool("query_transactions", args_schema=QueryTransactionsArgs)
@@ -329,6 +331,7 @@ def update_transaction(
             }
 
     except Exception as e:
+        print(f"[financeiro] update_transaction falhou: {type(e).__name__}: {e}")
         return {"status": "error", "message": "Não foi possível atualizar a transação no momento."}
 
 

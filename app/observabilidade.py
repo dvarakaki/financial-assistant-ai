@@ -214,7 +214,10 @@ class ColetorChamadas(BaseCallbackHandler):
 
     def on_llm_error(self, error: BaseException, *, run_id: Any, **kwargs: Any) -> None:
         with _lock:
-            _runs.pop(str(run_id), None)
+            abertura = _runs.pop(str(run_id), None)
+        no = (abertura or {}).get("no", "?")
+        # Sem este print o erro some: o fallback Gemini -> Groq assume calado.
+        print(f"[llm] erro no nó {no}: {type(error).__name__}: {str(error)[:300]}")
 
 
 coletor = ColetorChamadas()
