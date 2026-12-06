@@ -1,8 +1,10 @@
 // ============================================================
 // Configuração
 // ============================================================
-// Ajuste para a URL onde o FastAPI está rodando.
-const API_BASE = "http://localhost:8000";
+// Servido pelo próprio FastAPI (local ou no Render), o caminho relativo basta.
+// Aberto direto do disco (file://), aponta para o uvicorn local.
+const API_BASE =
+  window.location.protocol === "file:" ? "http://localhost:8000" : "";
 const CHAT_ENDPOINT = `${API_BASE}/chat`;
 
 // ============================================================

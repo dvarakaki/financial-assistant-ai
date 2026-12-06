@@ -33,6 +33,31 @@ GOOGLE_CALENDAR_MCP_URL = os.getenv(
 )
 GOOGLE_CALENDAR_ACCESS_TOKEN = os.getenv("GOOGLE_CALENDAR_ACCESS_TOKEN")
 
+# WhatsApp (Cloud API da Meta). Fora de OBRIGATORIAS: sem estas variáveis o
+# servidor sobe normalmente e só a rota /webhook/whatsapp fica desligada.
+WHATSAPP_TOKEN           = os.getenv("WHATSAPP_TOKEN")
+WHATSAPP_PHONE_NUMBER_ID = os.getenv("WHATSAPP_PHONE_NUMBER_ID")
+WHATSAPP_APP_SECRET      = os.getenv("WHATSAPP_APP_SECRET")
+WHATSAPP_VERIFY_TOKEN    = os.getenv("WHATSAPP_VERIFY_TOKEN")
+WHATSAPP_GRAPH_VERSION   = os.getenv("WHATSAPP_GRAPH_VERSION", "v23.0")
+# Só estes números conversam com o bot (só dígitos, com DDI, separados por vírgula).
+WHATSAPP_NUMEROS_PERMITIDOS = {
+    "".join(c for c in numero if c.isdigit())
+    for numero in os.getenv("WHATSAPP_NUMEROS_PERMITIDOS", "").split(",")
+    if numero.strip()
+}
+# Minutos sem mensagem até a conversa ser encerrada (e virar resumo na memória).
+WHATSAPP_SESSAO_MINUTOS = int(os.getenv("WHATSAPP_SESSAO_MINUTOS", "60"))
+# Quando ligado, quem chega por túnel/proxy (ngrok, cloudflared, Render...) só
+# enxerga /webhook/whatsapp e /health: /chat, /perfil e /monitor não têm login.
+PROTEGER_ROTAS_EXTERNAS = os.getenv("PROTEGER_ROTAS_EXTERNAS", "true").lower() != "false"
+# Login do chat web quando ele roda num servidor (Render). Com ACESSO_WEB_SENHA
+# preenchida, quem chega de fora vê /, /chat, /perfil e /monitor depois de
+# digitar usuário e senha (o navegador mostra a caixa de login). Vazia, vale a
+# regra de PROTEGER_ROTAS_EXTERNAS acima.
+ACESSO_WEB_USUARIO = os.getenv("ACESSO_WEB_USUARIO", "assessor")
+ACESSO_WEB_SENHA   = os.getenv("ACESSO_WEB_SENHA", "")
+
 OBRIGATORIAS = {
     "GEMINI_API_KEY": GEMINI_API_KEY,
     "GROQ_API_KEY":   GROQ_API_KEY,
