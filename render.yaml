@@ -1,0 +1,61 @@
+# Blueprint do Render: dashboard.render.com -> New -> Blueprint -> este repositório.
+# As variáveis com "sync: false" são pedidas na tela, na hora de criar o serviço:
+# os segredos ficam só no Render, nunca no repositório.
+services:
+  - type: web
+    name: assessoria
+    runtime: python
+    plan: free
+    region: virginia
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      # Login do chat web (o navegador do celular pede usuário e senha)
+      - key: ACESSO_WEB_USUARIO
+        value: assessor
+      - key: ACESSO_WEB_SENHA
+        sync: false
+
+      # Obrigatórias
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GROQ_API_KEY
+        sync: false
+      - key: DATABASE_URL
+        sync: false
+      - key: MONGODB_URI
+        sync: false
+      - key: QDRANT_URL
+        sync: false
+      - key: QDRANT_API_KEY
+        sync: false
+
+      # Juiz de fidelidade
+      - key: TYPESAFE_API_KEY
+        sync: false
+
+      # LangSmith (opcional)
+      - key: LANGSMITH_TRACING
+        value: "true"
+      - key: LANGSMITH_API_KEY
+        sync: false
+      - key: LANGSMITH_PROJECT
+        value: assessor-aula
+
+      # WhatsApp (opcional: sem elas só o webhook fica desligado)
+      - key: WHATSAPP_TOKEN
+        sync: false
+      - key: WHATSAPP_PHONE_NUMBER_ID
+        sync: false
+      - key: WHATSAPP_APP_SECRET
+        sync: false
+      - key: WHATSAPP_VERIFY_TOKEN
+        sync: false
+      - key: WHATSAPP_NUMEROS_PERMITIDOS
+        sync: false
+      - key: WHATSAPP_GRAPH_VERSION
+        value: v25.0
+      - key: WHATSAPP_SESSAO_MINUTOS
+        value: "60"

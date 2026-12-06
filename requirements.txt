@@ -1,32 +1,37 @@
+# Versões fixadas nas que rodam localmente, para o Render instalar o mesmo.
+
 # API
-fastapi
-uvicorn[standard]
-pydantic
+fastapi==0.141.1
+uvicorn[standard]==0.52.1
+pydantic==2.12.5
 
 # Essenciais
-python-dotenv
-typing-extensions
+python-dotenv==1.2.2
+typing-extensions==4.15.0
 
 # Banco de Dados
-psycopg2-binary
-pymongo
+psycopg2-binary==2.9.12
+pymongo==4.17.0
 
 # LangChain e Integrações
-langchain
-langchain-community
-langchain-core
-langchain-groq
-langchain-google-genai
-langchain-text-splitters
+langchain==1.3.9
+langchain-community==0.4.2
+langchain-core==1.4.7
+langchain-groq==1.1.3
+langchain-google-genai==4.2.5
+langchain-text-splitters==1.1.2
+
+# Busca semântica (memória, FAQ e restrições do perfil)
+qdrant-client==1.19.0
 
 # Processamento de PDF
-pypdf
+pypdf==6.13.2
 
 # Vetorização e Busca (FAISS)
-faiss-cpu
+faiss-cpu==1.14.3
 
 # Google Calendar MCP (Etapa 5.2) — cliente MCP + OAuth Desktop
-httpx
+httpx==0.28.1
 mcp
-google-auth
+google-auth==2.48.0
 google-auth-oauthlib

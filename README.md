@@ -130,6 +130,44 @@ O chat abre em `http://127.0.0.1:8000/`, e a documentação interativa (Swagger)
 | `POST` | `/sessions/{session_id}/iniciar` | Abre uma sessão explicitamente (opcional — `/chat` já abre sozinho) |
 | `POST` | `/sessions/{session_id}/encerrar` | Encerra a sessão: gera o resumo via LLM e grava no Mongo |
 | `GET` | `/health` | Status da API e checagem de variáveis de ambiente obrigatórias |
+| `GET` / `POST` | `/webhook/whatsapp` | Verificação e recebimento de mensagens da Cloud API do WhatsApp |
+
+## WhatsApp
+
+O bot no WhatsApp usa o mesmo fluxo do `/chat`. A rota fica em `app/routes/whatsapp.py`.
+
+1. Em [developers.facebook.com](https://developers.facebook.com), crie um app do tipo *Business* e adicione o produto **WhatsApp**. Em *API Setup*, cadastre o seu celular como destinatário de teste.
+2. Preencha no `.env` as variáveis `WHATSAPP_*` (ver `.env.example`). Em `WHATSAPP_NUMEROS_PERMITIDOS` vai o seu número com `55` e DDD.
+3. Suba a API e exponha a porta 8000 com um túnel HTTPS:
+
+   ```bash
+   python -m uvicorn app.main:app
+   cloudflared tunnel --url http://localhost:8000
+   ```
+
+4. Em *WhatsApp → Configuration*, use como *Callback URL* `https://<endereço-do-túnel>/webhook/whatsapp` e, como *Verify token*, o mesmo valor de `WHATSAPP_VERIFY_TOKEN`. Depois, assine o campo **messages**.
+5. Mande uma mensagem do seu celular para o número de teste.
+
+Comportamento:
+- Só os números da lista são atendidos; os outros são ignorados.
+- Só mensagens de texto por enquanto (áudio, foto etc. recebem um aviso).
+- A conversa é encerrada após `WHATSAPP_SESSAO_MINUTOS` sem mensagens, e vira resumo na memória de longo prazo. O `user_id` é `wa_<telefone>`.
+- Com `PROTEGER_ROTAS_EXTERNAS=true` (padrão), quem chega pelo túnel ou por um deploy só alcança `/webhook/whatsapp` e `/health`; o chat web continua funcionando em `http://127.0.0.1:8000`. Com `ACESSO_WEB_SENHA` preenchida, o chat também abre de fora, com login (ver [Deploy no Render](#deploy-no-render)).
+
+Antes de liberar para outras pessoas: as tabelas `transactions` e `events` ainda não separam dados por usuário, e o Google Calendar usa uma conta só.
+
+## Deploy no Render
+
+O repositório traz um `render.yaml` (Blueprint) e um `.python-version`.
+
+1. **MongoDB na nuvem**: o Render não enxerga o Mongo do seu computador. Crie um cluster gratuito (M0) no [MongoDB Atlas](https://www.mongodb.com/atlas), libere o acesso de qualquer IP (`0.0.0.0/0`, o plano gratuito do Render não tem IP fixo) e copie a connection string (`mongodb+srv://...`).
+2. Em [dashboard.render.com](https://dashboard.render.com): **New → Blueprint**, conecte este repositório e preencha as variáveis pedidas (as mesmas do `.env`, mais `MONGODB_URI` do Atlas e uma `ACESSO_WEB_SENHA` à sua escolha).
+3. Ao fim do build, o chat abre em `https://<nome-do-serviço>.onrender.com`. O navegador pede usuário (`assessor`, ou o valor de `ACESSO_WEB_USUARIO`) e a senha.
+
+Observações:
+- No plano gratuito o serviço dorme após ~15 min sem acesso; a primeira requisição depois disso leva perto de um minuto.
+- O Google Calendar depende do `google-calendar.token.json`, que fica só na sua máquina; no Render a agenda do Google responde que falta o token.
+- Para o WhatsApp, troque a *Callback URL* da Meta por `https://<nome-do-serviço>.onrender.com/webhook/whatsapp` e dispense o túnel.
 
 ## Limitações conhecidas
 
