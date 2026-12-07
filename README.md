@@ -166,6 +166,7 @@ O repositório traz um `render.yaml` (Blueprint) e um `.python-version`.
 
 Observações:
 - No plano gratuito o serviço dorme após ~15 min sem acesso; a primeira requisição depois disso leva perto de um minuto.
+- A cota gratuita do Gemini é diária e por modelo. Se o log mostrar `429 RESOURCE_EXHAUSTED` (e o chat responder "Não tenho evidência para afirmar isso."), crie/troque a variável `GEMINI_MODELO` no Render (ex.: `gemini-3.8-flash`) e salve com deploy.
 - O Google Calendar depende do `google-calendar.token.json`, que fica só na sua máquina; no Render a agenda do Google responde que falta o token.
 - Para o WhatsApp, troque a *Callback URL* da Meta por `https://<nome-do-serviço>.onrender.com/webhook/whatsapp` e dispense o túnel.
 

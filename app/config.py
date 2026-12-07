@@ -27,6 +27,10 @@ def _env(nome: str, padrao: str | None = None) -> str | None:
     return valor or padrao
 
 GEMINI_API_KEY = _env("GEMINI_API_KEY")
+# Modelo do especialista (financeiro/agenda). A cota gratuita do Gemini é
+# diária e conta por modelo: quando acabar (erro 429 RESOURCE_EXHAUSTED no
+# log), troque o valor no .env ou no painel do Render, sem mexer no código.
+GEMINI_MODELO  = _env("GEMINI_MODELO", "gemini-3.6-flash")
 GROQ_API_KEY   = _env("GROQ_API_KEY")
 # Juiz de fidelidade (etapa 7). Fora de OBRIGATORIAS: sem a chave o servidor
 # sobe e o juiz troca toda resposta pela frase fixa.
