@@ -3,9 +3,15 @@ from langchain_groq import ChatGroq
 from app.config import GEMINI_API_KEY, GEMINI_MODELO, GROQ_API_KEY
 
 MODELOS= {
+    # timeout em segundos por tentativa; max_retries conta tentativas (1 = sem
+    # repetir). O padrão (6 tentativas, sem limite de tempo) deixava o chat
+    # minutos esperando quando o modelo estava sobrecarregado (erro 503/504),
+    # antes de passar a vez para o Groq no with_fallbacks lá embaixo.
     "gemini":ChatGoogleGenerativeAI(api_key=GEMINI_API_KEY,
                                   model=GEMINI_MODELO,
-                                  temperature=0),
+                                  temperature=0,
+                                  timeout=20,
+                                  max_retries=2),
     "groq": ChatGroq(api_key=GROQ_API_KEY,
                     model="qwen/qwen3.8-27b",
                     temperature=0,
