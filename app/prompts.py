@@ -1,6 +1,9 @@
-from datetime import datetime, timezone
+from datetime import datetime
+from zoneinfo import ZoneInfo
 
-_agora = datetime.now(timezone.utc).astimezone()
+# Fuso fixo: no Render o servidor roda em UTC, e depois das 21h de Brasília
+# o "hoje" do modelo já virava o dia seguinte ("ontem" caía no dia errado).
+_agora = datetime.now(ZoneInfo("America/Sao_Paulo"))
 _data_hora_fmt = _agora.strftime("%A, %d de %B de %Y — %H:%M:%S %Z")
 
 # ==============================================================================

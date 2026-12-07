@@ -11,7 +11,7 @@ from app.infra.db import get_conn, transacao_do_turno
 class AddTransactionArgs(BaseModel):
     amount: float = Field(..., description="Valor da transação (use positivo).")
     source_text: str = Field(..., description="Texto original do usuário.")
-    occurred_at: Optional[str] = Field(default=None, description="Timestamp ISO 8601; se ausente, usa NOW().")
+    occurred_at: Optional[str] = Field(default=None, description="Timestamp ISO 8601 com o fuso de Brasília (-03:00), nunca Z. Dia sem hora informada (ontem, dia 5...): use 12:00 desse dia, ex.: 2026-09-24T12:00:00-03:00. Se ausente, usa NOW().")
     type_id: Optional[int] = Field(default=None, description="ID (1=INCOME, 2=EXPENSES, 3=TRANSFER).")
     type_name: Optional[str] = Field(default=None, description="Nome do tipo: INCOME | EXPENSES | TRANSFER.")
     category_id: Optional[int] = Field(default=None, description="ID da categoria.")
@@ -204,7 +204,7 @@ class UpdateTransactionArgs(BaseModel):
     category_name: Optional[str] = Field(default=None, description="Nova categoria (nome).")
     description: Optional[str] = Field(default=None, description="Nova descrição.")
     payment_method: Optional[str] = Field(default=None, description="Novo meio de pagamento.")
-    occurred_at: Optional[str] = Field(default=None, description="Novo timestamp ISO 8601.")
+    occurred_at: Optional[str] = Field(default=None, description="Novo timestamp ISO 8601 com o fuso de Brasília (-03:00), nunca Z. Dia sem hora informada: use 12:00 desse dia.")
 
 @tool("update_transaction", args_schema=UpdateTransactionArgs)
 def update_transaction(
