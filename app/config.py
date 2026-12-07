@@ -70,8 +70,8 @@ WHATSAPP_SESSAO_MINUTOS = int(_env("WHATSAPP_SESSAO_MINUTOS", "60"))
 PROTEGER_ROTAS_EXTERNAS = _env("PROTEGER_ROTAS_EXTERNAS", "true").lower() != "false"
 # Login do chat web quando ele roda num servidor (Render). Com ACESSO_WEB_SENHA
 # preenchida, quem chega de fora vê /, /chat, /perfil e /monitor depois de
-# digitar usuário e senha (o navegador mostra a caixa de login). Vazia, vale a
-# regra de PROTEGER_ROTAS_EXTERNAS acima.
+# entrar pela tela /login.html (cookie de sessão, ver app/auth.py). Vazia, vale
+# a regra de PROTEGER_ROTAS_EXTERNAS acima.
 ACESSO_WEB_USUARIO = _env("ACESSO_WEB_USUARIO", "assessor")
 ACESSO_WEB_SENHA   = _env("ACESSO_WEB_SENHA", "")
 

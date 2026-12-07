@@ -2,71 +2,115 @@
 <html lang="pt-BR">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="color-scheme" content="dark" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content" />
   <meta name="description" content="AssessorIA — assistente inteligente para finanças e agenda" />
-  <title>AssessorIA — assistente</title>
+  <meta name="theme-color" content="#F6F7F9" media="(prefers-color-scheme: light)" />
+  <meta name="theme-color" content="#0B0E13" media="(prefers-color-scheme: dark)" />
+  <title>Conversa · AssessorIA</title>
+  <script>try{var t=localStorage.getItem("assessoria_tema");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t;if(localStorage.getItem("assessoria_sidebar")==="oculta")document.documentElement.dataset.sidebar="oculta"}catch(e){}</script>
+  <link rel="icon" href="favicon.ico?v=2" sizes="32x32" />
+  <link rel="icon" href="assets/favicon.svg?v=2" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="assets/apple-touch-icon.png?v=2" />
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css" />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="assets/css/base.css" />
+  <link rel="stylesheet" href="assets/css/chat.css" />
 </head>
-<body>
+<body data-page="chat">
+  <a class="skip-link" href="#pergunta">Pular para a caixa de mensagem</a>
 
-  <div class="console">
+  <div class="app">
+    <aside class="sidebar" id="sidebar" aria-label="Menu lateral"></aside>
+    <div class="scrim" data-close-drawer></div>
 
-    <header class="console__header">
-      <div class="brand">
-        <span class="brand__mark" aria-hidden="true">
-          <svg width="16" height="16" viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg">
-            <path d="M10 2L11.8 8.2L18 10L11.8 11.8L10 18L8.2 11.8L2 10L8.2 8.2L10 2Z" fill="currentColor"/>
-          </svg>
-          <span class="header__dot" id="status-dot" aria-hidden="true"></span>
-        </span>
-        <h1 class="brand__title">assistente <span>/ chat</span></h1>
-      </div>
-
-      <div class="header__meta">
-        <code class="header__session" id="session-id">—</code>
-        <a class="nav-link" href="perfil.html">perfil</a>
-        <a class="nav-link" href="monitor.html">monitor</a>
-        <button class="header__reset" id="reset-session" type="button" title="Encerrar a sessão atual e começar uma nova">
-          nova conversa
+    <div class="main main--chat">
+      <header class="page-header">
+        <button class="icon-btn page-header__menu" type="button" data-open-drawer aria-label="Abrir menu lateral" title="Abrir menu lateral (Ctrl+\)" aria-controls="sidebar" aria-expanded="false">
+          <span class="only-mobile" data-icon="menu"></span>
+          <span class="only-desktop" data-icon="panel-left"></span>
         </button>
-      </div>
-    </header>
-
-    <main class="console__thread" id="thread" aria-live="polite">
-      <div class="thread__empty" id="thread-empty">
-        <div class="empty__icon" aria-hidden="true">
-          <svg width="24" height="24" viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg">
-            <path d="M10 2L11.8 8.2L18 10L11.8 11.8L10 18L8.2 11.8L2 10L8.2 8.2L10 2Z" fill="currentColor"/>
-          </svg>
+        <div class="page-header__titles">
+          <h1 class="page-header__title">Conversa</h1>
         </div>
-        <p class="empty__title">Como posso ajudar?</p>
-        <p class="empty__text">Pergunte sobre gastos, saldo ou compromissos na agenda.</p>
+        <div class="page-header__actions">
+          <span class="session-chip only-desktop" title="">
+            <span class="session-chip__label">Sessão</span>
+            <code class="session-chip__id" id="session-id">—</code>
+          </span>
+          <button class="icon-btn only-mobile when-collapsed" type="button" data-nova-conversa aria-label="Nova conversa" title="Nova conversa">
+            <span data-icon="square-pen"></span>
+          </button>
+        </div>
+      </header>
+
+      <div class="thread" id="thread">
+        <div class="thread__inner">
+
+          <section class="empty stagger" id="thread-empty" aria-labelledby="empty-title">
+            <span class="empty__logo" data-icon="logo"></span>
+            <h2 class="empty__title" id="empty-title">Como posso ajudar hoje?</h2>
+            <p class="empty__text">Pergunte sobre gastos, saldo ou compromissos na agenda. Ou comece por uma destas sugestões:</p>
+
+            <div class="suggestions stagger">
+              <button class="suggestion" type="button" data-prompt="Gastei R$ 50 no mercado hoje">
+                <span class="suggestion__icon" data-icon="receipt"></span>
+                <span>
+                  <span class="suggestion__title">Registrar um gasto</span>
+                  <span class="suggestion__text">“Gastei R$ 50 no mercado hoje”</span>
+                </span>
+              </button>
+              <button class="suggestion" type="button" data-prompt="Qual é o meu saldo este mês?">
+                <span class="suggestion__icon" data-icon="wallet"></span>
+                <span>
+                  <span class="suggestion__title">Ver o saldo</span>
+                  <span class="suggestion__text">“Qual é o meu saldo este mês?”</span>
+                </span>
+              </button>
+              <button class="suggestion" type="button" data-prompt="O que tenho na agenda amanhã?">
+                <span class="suggestion__icon" data-icon="calendar"></span>
+                <span>
+                  <span class="suggestion__title">Consultar a agenda</span>
+                  <span class="suggestion__text">“O que tenho na agenda amanhã?”</span>
+                </span>
+              </button>
+              <button class="suggestion" type="button" data-prompt="Como posso montar uma reserva de emergência?">
+                <span class="suggestion__icon" data-icon="lightbulb"></span>
+                <span>
+                  <span class="suggestion__title">Pedir um conselho</span>
+                  <span class="suggestion__text">“Como monto uma reserva de emergência?”</span>
+                </span>
+              </button>
+            </div>
+          </section>
+
+          <div class="messages" id="messages" aria-live="polite" aria-label="Mensagens da conversa"></div>
+        </div>
       </div>
-    </main>
 
-    <form class="console__composer" id="composer" autocomplete="off">
-      <textarea
-        class="composer__input"
-        id="pergunta"
-        placeholder="Escreva uma mensagem…"
-        rows="1"
-        required
-      ></textarea>
-      <button type="submit" class="composer__send" id="enviar" aria-label="Enviar pergunta">
-        <svg width="15" height="15" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
-          <path d="M8 12.5V3.5M8 3.5L4.2 7.3M8 3.5L11.8 7.3" stroke="white" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
-        </svg>
-      </button>
-    </form>
-
-    <p class="console__hint" id="hint"></p>
-    <p class="console__disclaimer">AssessorIA pode cometer erros. Confirme informações importantes antes de decidir.</p>
+      <div class="composer-wrap">
+        <form class="composer" id="composer" autocomplete="off">
+          <label class="sr-only" for="pergunta">Mensagem para o assessor</label>
+          <textarea
+            class="composer__input"
+            id="pergunta"
+            placeholder="Escreva uma mensagem…"
+            rows="1"
+            enterkeyhint="send"
+          ></textarea>
+          <button type="submit" class="composer__send" id="enviar" aria-label="Enviar mensagem" disabled>
+            <span data-icon="arrow-up"></span>
+          </button>
+        </form>
+        <p class="composer__foot">
+          <span class="only-desktop"><kbd class="kbd">Enter</kbd> envia · <kbd class="kbd">Shift</kbd> + <kbd class="kbd">Enter</kbd> quebra a linha ·</span>
+          O AssessorIA pode cometer erros. Confira informações importantes.
+        </p>
+      </div>
+    </div>
   </div>
 
-  <script src="app.js"></script>
+  <script src="assets/js/ui.js"></script>
+  <script src="assets/js/chat.js"></script>
 </body>
 </html>

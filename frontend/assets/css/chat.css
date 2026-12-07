@@ -1,0 +1,337 @@
+/* =========================================================
+   Tela principal: conversa com o assessor
+   ========================================================= */
+.main--chat {
+  height: 100dvh;
+  min-height: 0;
+}
+
+.session-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 30px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-full);
+  background: var(--surface);
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+}
+.session-chip__id {
+  font-family: var(--font-mono);
+  font-size: var(--fs-xs);
+  color: var(--text-2);
+}
+
+/* ---- área de mensagens ---- */
+.thread {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-strong) transparent;
+}
+
+.thread__inner {
+  width: 100%;
+  max-width: 820px;
+  min-height: 100%;
+  margin: 0 auto;
+  padding: 32px 24px 24px;
+  display: flex;
+  flex-direction: column;
+}
+
+/* ---- estado vazio ---- */
+.empty {
+  margin: auto 0;
+  padding: 24px 0 8px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+/* estado vazio: logo "salta", texto sobe, sugestões entram uma a uma
+   (as classes .stagger estão no HTML) */
+.empty.stagger > .empty__logo { animation-name: pop; animation-duration: 420ms; }
+.empty.stagger > .suggestions { animation: none; }
+.suggestions.stagger { --stagger: 50ms; --stagger-base: 160ms; }
+.empty__logo { --icon: 52px; color: var(--brand); margin-bottom: 20px; }
+.empty__logo .logo__dot { transform-box: fill-box; transform-origin: center; animation: ponto 1.6s var(--ease) 700ms 2; }
+.empty__title { font-size: var(--fs-2xl); letter-spacing: -0.025em; }
+.empty__text { margin-top: 10px; max-width: 46ch; color: var(--text-2); line-height: 1.6; }
+
+.suggestions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  width: 100%;
+  margin-top: 32px;
+}
+.suggestion {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 14px 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow-xs);
+  text-align: left;
+  transition:
+    border-color var(--dur-fast) var(--ease),
+    box-shadow var(--dur-fast) var(--ease),
+    transform var(--dur-fast) var(--ease);
+}
+.suggestion:hover { border-color: var(--border-strong); box-shadow: var(--shadow-md); transform: translateY(-2px); }
+.suggestion:active { transform: translateY(0) scale(0.985); box-shadow: var(--shadow-xs); }
+.suggestion__icon {
+  width: 36px;
+  height: 36px;
+  border-radius: var(--r-md);
+  background: var(--brand-soft);
+  color: var(--brand-text);
+  transition: background-color var(--dur) var(--ease), color var(--dur) var(--ease);
+}
+.suggestion__icon > svg { transition: transform var(--dur-slow) var(--ease-spring); }
+/* o ícone "acende" e dá um leve giro ao passar o mouse */
+.suggestion:hover .suggestion__icon { background: var(--brand); color: var(--brand-ink); }
+.suggestion:hover .suggestion__icon > svg { transform: rotate(-8deg) scale(1.1); }
+.suggestion__title { display: block; font-size: var(--fs-sm); font-weight: 600; color: var(--text); }
+.suggestion__text  { display: block; margin-top: 2px; font-size: 0.8125rem; color: var(--text-3); line-height: 1.45; }
+
+/* ---- mensagens ---- */
+.messages {
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+}
+.messages:empty { display: none; }
+
+.msg { animation: fade-up var(--dur-slow) var(--ease-out); }
+
+/* você: o balão "brota" do canto de baixo à direita, de onde veio o texto */
+.msg--user {
+  animation: msg-user-in 260ms var(--ease-out);
+  transform-origin: bottom right;
+  align-self: flex-end;
+  max-width: min(80%, 620px);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+}
+.msg__bubble {
+  padding: 10px 16px;
+  border-radius: 18px 18px 6px 18px;
+  background: var(--brand);
+  color: var(--brand-ink);
+  line-height: 1.55;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.msg__time { font-size: var(--fs-xs); color: var(--text-3); font-variant-numeric: tabular-nums; }
+
+/* assessor */
+.msg--assistant {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr);
+  gap: 14px;
+  align-items: start;
+}
+.msg__avatar { --icon: 32px; color: var(--brand); }
+
+/* resposta: os blocos do texto aparecem em sequência (--i vem do chat.js) */
+.msg--assistant.is-nova .prose > *,
+.msg--assistant.is-nova .msg__actions {
+  animation: rise-in 280ms var(--ease-out) backwards;
+  animation-delay: calc(var(--i, 0) * 45ms + 40ms);   /* curto: acontece a cada resposta */
+}
+
+/* pensando: o ponto do logo pulsa junto com os três pontinhos */
+#typing-indicator .logo__dot {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: ponto 1.2s var(--ease) infinite;
+}
+.msg__head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-height: 32px;
+  padding-top: 5px;
+  margin-bottom: 2px;
+}
+.msg__author { font-size: var(--fs-sm); font-weight: 600; }
+.msg__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  margin: 8px 0 0 -8px;
+}
+.msg__actions .btn { color: var(--text-3); }
+.msg__actions .btn:hover:not(:disabled) { color: var(--text); }
+
+.agent-tags { display: inline-flex; flex-wrap: wrap; gap: 6px; margin-left: 8px; }
+.agent-tag {
+  height: 22px;
+  padding: 0 8px;
+  display: inline-flex;
+  align-items: center;
+  border-radius: var(--r-full);
+  background: var(--surface-2);
+  color: var(--text-2);
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+}
+
+/* conteúdo formatado (markdown simples) */
+.prose { line-height: 1.7; overflow-wrap: anywhere; }
+.prose > * + * { margin-top: 12px; }
+.prose ul, .prose ol { margin: 0; padding-left: 22px; }
+.prose li + li { margin-top: 4px; }
+.prose li::marker { color: var(--text-3); }
+.prose strong { font-weight: 600; }
+.prose a { color: var(--brand-text); text-underline-offset: 3px; }
+.prose code {
+  padding: 1px 6px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface-2);
+  font-family: var(--font-mono);
+  font-size: 0.875em;
+}
+.prose__heading { font-weight: 600; }
+
+/* digitando */
+.typing { display: inline-flex; align-items: center; gap: 5px; height: 28px; }
+.typing span {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--text-3);
+  animation: typing 1.2s infinite var(--ease);
+}
+.typing span:nth-child(2) { animation-delay: 0.15s; }
+.typing span:nth-child(3) { animation-delay: 0.3s; }
+
+/* erro */
+.msg--error { align-self: stretch; }
+.msg--error .notice { align-items: flex-start; }
+.msg--error .notice p { margin-top: 2px; }
+.msg--error .btn { margin-top: 10px; }
+
+/* ---- campo de mensagem ---- */
+.composer-wrap {
+  flex-shrink: 0;
+  width: 100%;
+  max-width: 820px;
+  margin: 0 auto;
+  padding: 8px 24px 14px;
+}
+
+.composer {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  padding: 8px 8px 8px 16px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-xl);
+  background: var(--surface);
+  box-shadow: var(--shadow-md);
+  transition: border-color var(--dur-fast) var(--ease), box-shadow var(--dur-fast) var(--ease);
+}
+.composer:focus-within {
+  border-color: var(--brand);
+  box-shadow: var(--shadow-md), 0 0 0 4px var(--focus);
+}
+
+.composer__input {
+  flex: 1;
+  min-height: 40px;
+  max-height: 200px;
+  padding: 9px 0;
+  border: 0;
+  outline: none;
+  resize: none;
+  background: transparent;
+  color: var(--text);
+  font-size: var(--fs-md);
+  line-height: 1.4;
+  overflow-y: hidden;
+  scrollbar-width: thin;
+}
+.composer__input:focus-visible { outline: none; }
+.composer__input::placeholder { color: var(--text-3); }
+.composer__input:disabled { cursor: not-allowed; opacity: 0.6; }
+
+.composer__send {
+  width: 40px;
+  height: 40px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: var(--r-md);
+  background: var(--brand);
+  color: var(--brand-ink);
+  --icon: 19px;
+  transition: background-color var(--dur-fast) var(--ease), transform var(--dur-fast) var(--ease);
+}
+.composer__send:hover:not(:disabled) { background: var(--brand-hover); }
+.composer__send:active:not(:disabled) { transform: scale(0.95); }
+.composer__send:disabled { background: var(--surface-3); color: var(--text-3); }
+/* fica verde e "acorda" assim que há texto para enviar; a seta sobe no hover */
+.composer__send svg { transition: transform var(--dur) var(--ease-out); }
+.composer__send:not(:disabled) svg { animation: pop 220ms var(--ease-out); }
+.composer__send:hover:not(:disabled) svg { transform: translateY(-2px); }
+
+.composer__foot {
+  margin-top: 10px;
+  text-align: center;
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+  line-height: 1.6;
+}
+
+@keyframes fade-up { from { opacity: 0; transform: translateY(calc(var(--rise) * 0.6)); } }
+@keyframes msg-user-in {
+  from { opacity: 0; transform: translate(calc(var(--rise) * 1.2), calc(var(--rise) * 0.6)) scale(0.94); }
+}
+@keyframes typing {
+  0%, 60%, 100% { transform: translateY(0); opacity: 0.4; }
+  30% { transform: translateY(-3px); opacity: 1; }
+}
+@keyframes ponto {
+  0%, 100% { transform: scale(1); opacity: 1; }
+  50%      { transform: scale(1.45); opacity: 0.7; }
+}
+
+/* "reduzir movimento": sem saltos; os pontinhos e o ponto do logo só piscam */
+@media (prefers-reduced-motion: reduce) {
+  .msg--user { animation-name: fade-only; }
+  .empty.stagger > .empty__logo,
+  .composer__send:not(:disabled) svg { animation-name: fade-only; }
+  .typing span { animation-name: piscar; }
+  #typing-indicator .logo__dot,
+  .empty__logo .logo__dot { animation-name: piscar; }
+  .suggestion:hover { transform: none; }
+}
+@keyframes piscar { 0%, 100% { opacity: 1; } 50% { opacity: 0.4; } }
+
+/* ---- telas menores ---- */
+@media (max-width: 640px) {
+  .thread__inner { padding: 20px 16px 16px; }
+  .empty__title { font-size: var(--fs-xl); }
+  .suggestions { grid-template-columns: minmax(0, 1fr); margin-top: 24px; gap: 8px; }
+  .suggestion { padding: 12px 14px; }
+  .msg--user { max-width: 88%; }
+  .msg--assistant { grid-template-columns: 28px minmax(0, 1fr); gap: 10px; }
+  .msg__avatar { --icon: 28px; }
+  .msg__head { min-height: 28px; padding-top: 3px; }
+  .composer-wrap { padding: 6px 12px max(10px, env(safe-area-inset-bottom)); }
+  .composer { border-radius: 18px; }
+}

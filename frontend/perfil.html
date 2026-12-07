@@ -2,113 +2,224 @@
 <html lang="pt-BR">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>assessor.ai — perfil</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#F6F7F9" media="(prefers-color-scheme: light)" />
+  <meta name="theme-color" content="#0B0E13" media="(prefers-color-scheme: dark)" />
+  <title>Perfil financeiro · AssessorIA</title>
+  <script>try{var t=localStorage.getItem("assessoria_tema");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t;if(localStorage.getItem("assessoria_sidebar")==="oculta")document.documentElement.dataset.sidebar="oculta"}catch(e){}</script>
+  <link rel="icon" href="favicon.ico?v=2" sizes="32x32" />
+  <link rel="icon" href="assets/favicon.svg?v=2" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="assets/apple-touch-icon.png?v=2" />
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="perfil.css" />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="assets/css/base.css" />
+  <link rel="stylesheet" href="assets/css/perfil.css" />
 </head>
-<body>
+<body data-page="perfil">
+  <a class="skip-link" href="#conteudo">Pular para o conteúdo</a>
 
-  <main class="sheet">
-    <header class="sheet__header">
-      <div class="sheet__identity">
-        <span class="sheet__dot"></span>
-        <h1 class="sheet__title">assistente <span>/ perfil</span></h1>
-      </div>
-      <div class="sheet__meta">
-        <span class="sheet__label">user</span>
-        <span class="sheet__user" id="user-badge">—</span>
-        <a class="nav-link" href="index.html">chat</a>
-        <a class="nav-link" href="monitor.html">monitor</a>
-      </div>
-    </header>
+  <div class="app">
+    <aside class="sidebar" id="sidebar" aria-label="Menu lateral"></aside>
+    <div class="scrim" data-close-drawer></div>
 
-    <div class="sheet__body">
-      <p class="sheet__intro">
-        Estes dados ficam salvos e valem para todas as conversas. O assessor lê
-        este cadastro quando precisa aconselhar. O chat não altera nada daqui.
-      </p>
-
-      <!-- Os names abaixo são o contrato com a API. Não renomeie. -->
-      <div class="field__row">
-        <div class="field">
-          <label class="field__label" for="renda_mensal">renda mensal</label>
-          <input
-            class="field__control"
-            type="number"
-            id="renda_mensal"
-            name="renda_mensal"
-            min="0"
-            step="0.01"
-            placeholder="6000"
-          />
-        </div>
-
-        <div class="field">
-          <label class="field__label" for="gasto_fixo_mensal">gasto fixo mensal</label>
-          <input
-            class="field__control"
-            type="number"
-            id="gasto_fixo_mensal"
-            name="gasto_fixo_mensal"
-            min="0"
-            step="0.01"
-            placeholder="3800"
-          />
-        </div>
-      </div>
-
-      <div class="field__row">
-        <div class="field">
-          <label class="field__label" for="horizonte_meses">horizonte (meses)</label>
-          <input
-            class="field__control"
-            type="number"
-            id="horizonte_meses"
-            name="horizonte_meses"
-            min="0"
-            step="1"
-            placeholder="18"
-          />
-        </div>
-
-        <div class="field">
-          <label class="field__label" for="perfil_investidor">perfil investidor</label>
-          <select class="field__select" id="perfil_investidor" name="perfil_investidor">
-            <option value="">selecione</option>
-            <option value="conservador">conservador</option>
-            <option value="moderado">moderado</option>
-            <option value="arrojado">arrojado</option>
-          </select>
-        </div>
-      </div>
-
-      <div class="field">
-        <label class="field__label">restrições</label>
-        <div class="restricoes" id="restricoes"></div>
-        <button class="restricoes__add" id="add-restricao" type="button">
-          + adicionar restrição
+    <div class="main">
+      <header class="page-header">
+        <button class="icon-btn page-header__menu" type="button" data-open-drawer aria-label="Abrir menu lateral" title="Abrir menu lateral (Ctrl+\)" aria-controls="sidebar" aria-expanded="false">
+          <span class="only-mobile" data-icon="menu"></span>
+          <span class="only-desktop" data-icon="panel-left"></span>
         </button>
-        <span class="field__hint">
-          Uma frase por linha, no máximo cinco. Cada restrição é independente
-          das outras. Ex.: "preciso deixar uma reserva para consertar o carro".
-        </span>
-      </div>
+        <div class="page-header__titles">
+          <h1 class="page-header__title">Perfil financeiro</h1>
+        </div>
+        <div class="page-header__actions">
+          <span class="badge" title="Identificador usado pelo chat">
+            <span data-icon="user"></span><span class="mono" id="user-badge">—</span>
+          </span>
+        </div>
+      </header>
+
+      <main class="page" id="conteudo" tabindex="-1">
+        <div class="page__inner page__inner--narrow stagger">
+          <p class="page-lead">
+            Estes dados ficam salvos e valem para todas as conversas. O assessor consulta
+            este cadastro quando precisa aconselhar — o chat não altera nada daqui.
+          </p>
+
+          <!-- Os names abaixo são o contrato com a API. Não renomeie. -->
+          <form class="perfil stagger" id="form-perfil" novalidate>
+
+            <section class="section card" aria-labelledby="sec-renda">
+              <header class="section__head">
+                <span class="section__icon" data-icon="banknote"></span>
+                <div>
+                  <h2 class="section__title" id="sec-renda">Renda e gastos</h2>
+                  <p class="section__desc">Valores mensais, em reais.</p>
+                </div>
+              </header>
+
+              <div class="section__body">
+                <div class="grid-2">
+                  <div class="field">
+                    <label class="label" for="renda_mensal">Renda mensal</label>
+                    <div class="input-group input-group--lead">
+                      <span class="input-group__lead">R$</span>
+                      <input
+                        class="input num"
+                        type="number"
+                        id="renda_mensal"
+                        name="renda_mensal"
+                        min="0"
+                        step="0.01"
+                        inputmode="decimal"
+                        placeholder="6000"
+                        aria-describedby="erro-renda_mensal"
+                      />
+                    </div>
+                    <p class="field-error" id="erro-renda_mensal" hidden></p>
+                  </div>
+
+                  <div class="field">
+                    <label class="label" for="gasto_fixo_mensal">Gasto fixo mensal</label>
+                    <div class="input-group input-group--lead">
+                      <span class="input-group__lead">R$</span>
+                      <input
+                        class="input num"
+                        type="number"
+                        id="gasto_fixo_mensal"
+                        name="gasto_fixo_mensal"
+                        min="0"
+                        step="0.01"
+                        inputmode="decimal"
+                        placeholder="3800"
+                        aria-describedby="dica-gasto erro-gasto_fixo_mensal"
+                      />
+                    </div>
+                    <p class="hint" id="dica-gasto">Aluguel, contas, assinaturas e parcelas.</p>
+                    <p class="field-error" id="erro-gasto_fixo_mensal" hidden></p>
+                  </div>
+                </div>
+
+                <div class="sobra" id="sobra" aria-live="polite">
+                  <span class="sobra__icon" data-icon="wallet"></span>
+                  <div class="sobra__texto">
+                    <span class="sobra__rotulo">Sobra mensal estimada</span>
+                    <span class="sobra__valor num" id="sobra-valor">—</span>
+                  </div>
+                  <div class="sobra__barra" aria-hidden="true"><span id="sobra-barra"></span></div>
+                </div>
+              </div>
+            </section>
+
+            <section class="section card" aria-labelledby="sec-perfil">
+              <header class="section__head">
+                <span class="section__icon" data-icon="target"></span>
+                <div>
+                  <h2 class="section__title" id="sec-perfil">Horizonte e perfil de investidor</h2>
+                  <p class="section__desc">Por quanto tempo você pretende investir e quanto risco aceita.</p>
+                </div>
+              </header>
+
+              <div class="section__body">
+                <div class="field field--horizonte">
+                  <label class="label" for="horizonte_meses">Horizonte</label>
+                  <div class="input-group input-group--trail">
+                    <input
+                      class="input num"
+                      type="number"
+                      id="horizonte_meses"
+                      name="horizonte_meses"
+                      min="0"
+                      step="1"
+                      inputmode="numeric"
+                      placeholder="18"
+                      aria-describedby="dica-horizonte erro-horizonte_meses"
+                    />
+                    <span class="input-group__trail">meses</span>
+                  </div>
+                  <p class="hint" id="dica-horizonte">De 1 a 120 meses.</p>
+                  <p class="field-error" id="erro-horizonte_meses" hidden></p>
+                </div>
+
+                <fieldset class="field options" aria-describedby="erro-perfil_investidor">
+                  <legend class="label">Perfil de investidor</legend>
+                  <div class="options__grid">
+                    <label class="option">
+                      <input type="radio" name="perfil_investidor" value="conservador" />
+                      <span class="option__icon" data-icon="shield"></span>
+                      <span class="option__title">Conservador</span>
+                      <span class="option__desc">Prioriza segurança e dinheiro disponível.</span>
+                    </label>
+                    <label class="option">
+                      <input type="radio" name="perfil_investidor" value="moderado" />
+                      <span class="option__icon" data-icon="scale"></span>
+                      <span class="option__title">Moderado</span>
+                      <span class="option__desc">Equilibra segurança e rentabilidade.</span>
+                    </label>
+                    <label class="option">
+                      <input type="radio" name="perfil_investidor" value="arrojado" />
+                      <span class="option__icon" data-icon="trending-up"></span>
+                      <span class="option__title">Arrojado</span>
+                      <span class="option__desc">Aceita oscilações em busca de retorno.</span>
+                    </label>
+                  </div>
+                  <p class="field-error" id="erro-perfil_investidor" hidden></p>
+                </fieldset>
+              </div>
+            </section>
+
+            <section class="section card" aria-labelledby="sec-restricoes">
+              <header class="section__head">
+                <span class="section__icon" data-icon="list-checks"></span>
+                <div>
+                  <h2 class="section__title" id="sec-restricoes">Restrições</h2>
+                  <p class="section__desc">Frases livres que o assessor deve respeitar.</p>
+                </div>
+                <span class="badge section__count num" id="restricoes-contador">0 de 5</span>
+              </header>
+
+              <div class="section__body">
+                <div class="restricoes" id="restricoes"></div>
+                <div class="restricoes__foot">
+                  <button class="btn btn--ghost btn--sm" id="add-restricao" type="button">
+                    <span data-icon="plus"></span>Adicionar restrição
+                  </button>
+                </div>
+                <p class="hint">
+                  Uma frase por linha, no máximo cinco, cada uma independente das outras.
+                  Ex.: “preciso deixar uma reserva para consertar o carro”.
+                </p>
+                <p class="field-error" id="erro-restricoes" hidden></p>
+              </div>
+            </section>
+
+            <details class="echo card" id="echo" hidden>
+              <summary class="echo__summary">
+                <span data-icon="code"></span>
+                <span>Resposta da API</span>
+                <span class="echo__chevron" data-icon="chevron-down"></span>
+              </summary>
+              <pre class="echo__body" id="echo-body"></pre>
+            </details>
+          </form>
+        </div>
+      </main>
+
+      <footer class="actionbar">
+        <div class="actionbar__inner">
+          <p class="actionbar__status" id="status" role="status">
+            <span class="actionbar__icon" id="status-icone" data-icon="info"></span>
+            <span id="status-texto">Nada enviado ainda.</span>
+          </p>
+          <button class="btn btn--primary" id="submit" type="submit" form="form-perfil">
+            <span data-icon="check"></span><span id="submit-label">Salvar perfil</span>
+          </button>
+        </div>
+      </footer>
     </div>
+  </div>
 
-    <footer class="sheet__footer">
-      <p class="sheet__status" id="status">nada enviado ainda</p>
-      <button class="sheet__submit" id="submit" type="button">salvar perfil</button>
-    </footer>
-  </main>
-
-  <section class="echo" id="echo" hidden>
-    <p class="echo__label">resposta da api</p>
-    <pre class="echo__body" id="echo-body"></pre>
-  </section>
-
-  <script src="perfil.js"></script>
+  <script src="assets/js/ui.js"></script>
+  <script src="assets/js/perfil.js"></script>
 </body>
 </html>

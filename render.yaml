@@ -12,7 +12,7 @@ services:
     healthCheckPath: /health
     autoDeploy: true
     envVars:
-      # Login do chat web (o navegador do celular pede usuário e senha)
+      # Login do chat web (a tela /login.html pede usuário e senha)
       - key: ACESSO_WEB_USUARIO
         value: assessor
       - key: ACESSO_WEB_SENHA
