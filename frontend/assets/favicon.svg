@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="none">
+  <!-- Versão da marca para a aba: traço mais grosso e ponto maior, para ler bem a 16px.
+       Segue o tema claro/escuro do navegador. -->
+  <style>
+    .bg { fill: #047857; }
+    .mk { stroke: #FFFFFF; }
+    .dt { fill: #FFFFFF; }
+    @media (prefers-color-scheme: dark) {
+      .bg { fill: #34D399; }
+      .mk { stroke: #03251C; }
+      .dt { fill: #03251C; }
+    }
+  </style>
+  <rect class="bg" width="32" height="32" rx="8"/>
+  <path class="mk" d="M8.5 23.5 16 8.5l7.5 15" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle class="dt" cx="16" cy="20.4" r="2.3"/>
+</svg>

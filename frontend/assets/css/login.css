@@ -1,0 +1,299 @@
+/* =========================================================
+   Tela de login
+   ========================================================= */
+.login {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+  min-height: 100dvh;
+}
+
+/* ---- painel da marca (sempre escuro, nos dois temas) ---- */
+.login__aside {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 48px;
+  padding: 40px 56px;
+  background: #061812;
+  color: #F0FDF7;
+}
+
+/* brilho + grade bem sutis; o brilho passeia devagar pelo painel */
+.login__aside::before {
+  content: "";
+  position: absolute;
+  inset: -15%;
+  z-index: -1;
+  background:
+    radial-gradient(640px circle at 12% 10%, rgba(52, 211, 153, 0.20), transparent 60%),
+    radial-gradient(520px circle at 88% 90%, rgba(16, 185, 129, 0.14), transparent 62%);
+  animation: aurora 22s ease-in-out infinite alternate;
+}
+@keyframes aurora {
+  0%   { transform: translate3d(0, 0, 0) rotate(0deg) scale(1); }
+  50%  { transform: translate3d(4%, 3%, 0) rotate(6deg) scale(1.06); }
+  100% { transform: translate3d(-3%, 5%, 0) rotate(-4deg) scale(1.03); }
+}
+.login__aside::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background-image:
+    linear-gradient(rgba(255, 255, 255, 0.045) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.045) 1px, transparent 1px);
+  background-size: 44px 44px;
+  mask-image: radial-gradient(ellipse at 30% 40%, #000 20%, transparent 75%);
+  -webkit-mask-image: radial-gradient(ellipse at 30% 40%, #000 20%, transparent 75%);
+}
+
+.login__brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.login__logo { --icon: 36px; }
+/* o painel da marca é escuro nos dois temas: logo na versão menta */
+.login__aside .login__logo { --brand: #34D399; --brand-ink: #03251C; }
+.login__wordmark { font-size: 1.25rem; font-weight: 600; letter-spacing: -0.02em; }
+.login__wordmark b { font-weight: 600; color: #6EE7B7; }
+
+.login__pitch { max-width: 460px; }
+.login__eyebrow {
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #6EE7B7;
+  margin-bottom: 14px;
+}
+.login__headline {
+  font-size: clamp(1.75rem, 2.4vw, 2.375rem);
+  font-weight: 600;
+  line-height: 1.15;
+  letter-spacing: -0.025em;
+  color: #FFFFFF;
+}
+
+.login__features {
+  list-style: none;
+  margin: 36px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+.login__features li {
+  animation: slide-in-left var(--dur-enter) var(--ease-out) both;
+  display: flex;
+  gap: 14px;
+  align-items: flex-start;
+  font-size: var(--fs-sm);
+  line-height: 1.5;
+  color: rgba(236, 253, 245, 0.68);
+}
+.login__features li:nth-child(1) { animation-delay: 260ms; }
+.login__features li:nth-child(2) { animation-delay: 340ms; }
+.login__features li:nth-child(3) { animation-delay: 420ms; }
+.login__features li:hover .login__feature-icon {
+  background: rgba(110, 231, 183, 0.14);
+  border-color: rgba(110, 231, 183, 0.32);
+  transform: translateY(-2px);
+}
+.login__features strong {
+  display: block;
+  color: #FFFFFF;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  margin-bottom: 2px;
+}
+.login__feature-icon {
+  width: 40px;
+  height: 40px;
+  border-radius: var(--r-md);
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.10);
+  color: #6EE7B7;
+  --icon: 19px;
+  transition: background-color var(--dur) var(--ease), border-color var(--dur) var(--ease), transform var(--dur) var(--ease-out);
+}
+
+.login__legal { font-size: var(--fs-xs); color: rgba(236, 253, 245, 0.5); }
+
+/* ---- formulário ---- */
+.login__panel {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 48px 32px;
+}
+
+.login__card {
+  width: 100%;
+  max-width: 400px;
+}
+/* os blocos do formulário entram em sequência (classe .stagger no HTML) */
+.login__card.stagger { --stagger: 60ms; --stagger-base: 40ms; }
+
+.login__brand--mobile { display: none; margin-bottom: 32px; color: var(--text); }
+.login__brand--mobile .login__wordmark b { color: var(--brand-text); }
+
+.login__header { margin-bottom: 28px; }
+.login__title { font-size: var(--fs-2xl); letter-spacing: -0.025em; }
+.login__subtitle { margin-top: 8px; color: var(--text-2); }
+
+.login__card > .notice { margin-bottom: 20px; }
+
+.login__form { display: flex; flex-direction: column; gap: 18px; }
+.login__form .btn { margin-top: 6px; }
+
+.login__password { padding-right: 48px; }
+
+/* ---- força da senha ---- */
+.strength { display: flex; flex-direction: column; gap: 8px; margin-top: 2px; }
+
+.strength__bars {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+.strength__bars span {
+  position: relative;
+  height: 4px;
+  border-radius: var(--r-pill, 999px);
+  background: var(--surface-2);
+  box-shadow: inset 0 0 0 1px var(--border);
+  overflow: hidden;
+}
+/* cada segmento "enche" da esquerda para a direita */
+.strength__bars span::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--forca-cor, var(--border-strong));
+  transform: scaleX(0);
+  transform-origin: left center;
+  transition: transform var(--dur-slow) var(--ease-out), background-color var(--dur) var(--ease);
+}
+.strength[data-nivel="1"] .strength__bars span:nth-child(-n+1)::after,
+.strength[data-nivel="2"] .strength__bars span:nth-child(-n+2)::after,
+.strength[data-nivel="3"] .strength__bars span:nth-child(-n+3)::after,
+.strength[data-nivel="4"] .strength__bars span::after { transform: scaleX(1); }
+/* o segmento seguinte só começa depois do anterior */
+.strength__bars span:nth-child(2)::after { transition-delay: 40ms; }
+.strength__bars span:nth-child(3)::after { transition-delay: 80ms; }
+.strength__bars span:nth-child(4)::after { transition-delay: 120ms; }
+
+/* o segmento que marca o nível atual dá um "pulo" quando o nível muda */
+.strength[data-nivel="1"] .strength__bars span:nth-child(1),
+.strength[data-nivel="2"] .strength__bars span:nth-child(2),
+.strength[data-nivel="3"] .strength__bars span:nth-child(3),
+.strength[data-nivel="4"] .strength__bars span:nth-child(4) {
+  animation: segmento 460ms var(--ease-spring) 60ms;
+}
+@keyframes segmento {
+  0%, 100% { transform: scaleY(1); }
+  45%      { transform: scaleY(2.2); }
+}
+
+/* senha forte: um brilho atravessa a barra cheia */
+.strength__bars span::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.75), transparent);
+  transform: translateX(-110%);
+  pointer-events: none;
+}
+.strength[data-nivel="4"] .strength__bars span::before { animation: brilho 700ms ease-out both; }
+.strength[data-nivel="4"] .strength__bars span:nth-child(1)::before { animation-delay: 320ms; }
+.strength[data-nivel="4"] .strength__bars span:nth-child(2)::before { animation-delay: 420ms; }
+.strength[data-nivel="4"] .strength__bars span:nth-child(3)::before { animation-delay: 520ms; }
+.strength[data-nivel="4"] .strength__bars span:nth-child(4)::before { animation-delay: 620ms; }
+@keyframes brilho { to { transform: translateX(110%); } }
+
+.strength[data-nivel="1"] { --forca-cor: var(--danger); --forca-texto: var(--danger-text); }
+.strength[data-nivel="2"] { --forca-cor: var(--warn);   --forca-texto: var(--warn); }
+.strength[data-nivel="3"] { --forca-cor: light-dark(#059669, #34D399); --forca-texto: var(--ok); }
+.strength[data-nivel="4"] { --forca-cor: var(--ok);     --forca-texto: var(--ok); }
+
+.strength__text {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 8px;
+  margin: 0;
+  font-size: 0.8125rem;
+  line-height: 1.4;
+  color: var(--text-3);
+}
+.strength__ok {
+  display: none;
+  align-self: center;
+  color: var(--ok);
+  --icon: 14px;
+  margin-right: -4px;
+}
+.strength[data-nivel="4"] .strength__ok { display: inline-flex; }
+.strength[data-nivel="4"] .strength__ok > svg { animation: pop 480ms var(--ease-spring) 200ms both; }
+.strength__label {
+  display: inline-block;
+  font-weight: 600;
+  color: var(--forca-texto, var(--text-3));
+  transition: color var(--dur) var(--ease);
+}
+.strength[data-nivel="0"] .strength__label { font-weight: 500; }
+.strength__tip { display: inline-block; color: var(--text-2); }
+.strength__tip:empty { display: none; }
+
+.login__caps {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--warn);
+  --icon: 15px;
+}
+.login__caps:not([hidden]) { animation: drop-in var(--dur-slow) var(--ease-out); }
+
+/* olho de mostrar/ocultar senha: o ícone novo entra girando de leve */
+.login__eye-in { animation: eye-in 320ms var(--ease-out); }
+@keyframes eye-in { from { opacity: 0; transform: rotate(-25deg) scale(0.7); } }
+
+.login__foot {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin-top: 28px;
+  padding-top: 20px;
+  border-top: 1px solid var(--border);
+  font-size: 0.8125rem;
+  color: var(--text-3);
+  line-height: 1.5;
+  --icon: 15px;
+}
+.login__foot [data-icon] { margin-top: 2px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .login__aside::before { animation: none; }
+  .login__features li { animation-name: fade-only; }
+  .strength__bars span { animation: none !important; }
+  .strength__bars span::before { display: none; }
+  .strength[data-nivel="4"] .strength__ok > svg,
+  .login__eye-in { animation-name: fade-only; }
+}
+
+@media (max-width: 1023px) {
+  .login { grid-template-columns: minmax(0, 1fr); }
+  .login__aside { display: none; }
+  .login__brand--mobile { display: flex; }
+  .login__panel { align-items: flex-start; padding: 56px 24px 40px; }
+}
+
+@media (max-width: 480px) {
+  .login__panel { padding: 40px 20px 32px; }
+}

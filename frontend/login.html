@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="description" content="Entre no AssessorIA, seu assistente de finanças e agenda." />
+  <meta name="theme-color" content="#F6F7F9" media="(prefers-color-scheme: light)" />
+  <meta name="theme-color" content="#0B0E13" media="(prefers-color-scheme: dark)" />
+  <title>Entrar · AssessorIA</title>
+  <script>try{var t=localStorage.getItem("assessoria_tema");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t}catch(e){}</script>
+  <link rel="icon" href="favicon.ico?v=2" sizes="32x32" />
+  <link rel="icon" href="assets/favicon.svg?v=2" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="assets/apple-touch-icon.png?v=2" />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="assets/css/base.css" />
+  <link rel="stylesheet" href="assets/css/login.css" />
+</head>
+<body class="login-page">
+
+  <div class="login">
+    <aside class="login__aside">
+      <div class="login__brand">
+        <span class="login__logo" data-icon="logo"></span>
+        <span class="login__wordmark">Assessor<b>IA</b></span>
+      </div>
+
+      <div class="login__pitch stagger">
+        <p class="login__eyebrow">Assistente financeiro pessoal</p>
+        <h2 class="login__headline">Suas finanças e sua agenda, com um assessor que conhece você.</h2>
+        <ul class="login__features">
+          <li>
+            <span class="login__feature-icon" data-icon="receipt"></span>
+            <span>
+              <strong>Gastos e saldo em dia</strong>
+              Registre despesas conversando e acompanhe o mês.
+            </span>
+          </li>
+          <li>
+            <span class="login__feature-icon" data-icon="calendar"></span>
+            <span>
+              <strong>Agenda organizada</strong>
+              Consulte e marque compromissos sem sair do chat.
+            </span>
+          </li>
+          <li>
+            <span class="login__feature-icon" data-icon="shield-check"></span>
+            <span>
+              <strong>Conselhos com base no seu perfil</strong>
+              Recomendações que respeitam renda, horizonte e restrições.
+            </span>
+          </li>
+        </ul>
+      </div>
+
+      <p class="login__legal">AssessorIA · assistente com IA. Confira informações importantes antes de decidir.</p>
+    </aside>
+
+    <main class="login__panel">
+      <div class="login__card stagger">
+        <div class="login__brand login__brand--mobile">
+          <span class="login__logo" data-icon="logo"></span>
+          <span class="login__wordmark">Assessor<b>IA</b></span>
+        </div>
+
+        <header class="login__header">
+          <h1 class="login__title">Entrar</h1>
+          <p class="login__subtitle">Use o usuário e a senha de acesso deste servidor.</p>
+        </header>
+
+        <div class="notice notice--info" id="aviso-local" hidden>
+          <span data-icon="info"></span>
+          <span>
+            <strong>Você está no acesso local.</strong>
+            O login só é exigido de fora desta máquina.
+            <a href="index.html">Ir para a conversa</a>
+          </span>
+        </div>
+
+        <form class="login__form" id="form-login" novalidate>
+          <div class="field">
+            <label class="label" for="usuario">Usuário</label>
+            <div class="input-group input-group--lead">
+              <span class="input-group__lead" data-icon="user"></span>
+              <input
+                class="input"
+                id="usuario"
+                name="usuario"
+                type="text"
+                autocomplete="username"
+                autocapitalize="none"
+                autocorrect="off"
+                spellcheck="false"
+                required
+                aria-describedby="erro-usuario"
+              />
+            </div>
+            <p class="field-error" id="erro-usuario" hidden></p>
+          </div>
+
+          <div class="field">
+            <label class="label" for="senha">Senha</label>
+            <div class="input-group input-group--lead">
+              <span class="input-group__lead" data-icon="lock"></span>
+              <input
+                class="input login__password"
+                id="senha"
+                name="senha"
+                type="password"
+                autocomplete="current-password"
+                required
+                aria-describedby="forca-texto erro-senha caps"
+              />
+              <button
+                class="icon-btn input-group__action"
+                id="mostrar-senha"
+                type="button"
+                aria-label="Mostrar senha"
+                aria-pressed="false"
+                aria-controls="senha"
+              ><span data-icon="eye"></span></button>
+            </div>
+            <div class="strength" id="forca" data-nivel="0">
+              <div class="strength__bars" aria-hidden="true">
+                <span></span><span></span><span></span><span></span>
+              </div>
+              <p class="strength__text" id="forca-texto" aria-live="polite">
+                <span class="strength__ok" data-icon="check"></span>
+                <span class="strength__label" id="forca-rotulo">Força da senha</span>
+                <span class="strength__tip" id="forca-dica"></span>
+              </p>
+            </div>
+            <p class="field-error" id="erro-senha" hidden></p>
+            <p class="hint login__caps" id="caps" hidden>
+              <span data-icon="alert-triangle"></span> Caps Lock está ativado.
+            </p>
+          </div>
+
+          <div class="notice notice--danger" id="erro-geral" role="alert" hidden>
+            <span data-icon="alert-circle"></span>
+            <span id="erro-geral-texto"></span>
+          </div>
+
+          <button class="btn btn--primary btn--lg btn--block" id="entrar" type="submit">
+            <span class="login__submit-label">Entrar</span>
+            <span data-icon="arrow-right"></span>
+          </button>
+        </form>
+
+        <p class="login__foot">
+          <span data-icon="lock"></span>
+          Conexão protegida. A sessão fica ativa por 7 dias neste navegador.
+        </p>
+      </div>
+    </main>
+  </div>
+
+  <script src="assets/js/ui.js"></script>
+  <script src="assets/js/login.js"></script>
+</body>
+</html>

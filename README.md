@@ -54,6 +54,7 @@ Cada agente é montado com `langchain.agents.create_agent`; os especialistas fin
 fastAPI/
 ├── app/
 │   ├── main.py             # instancia o FastAPI, CORS, rotas e serve o frontend
+│   ├── auth.py             # login do chat web por cookie (POST /auth/login, /auth/logout, GET /auth/sessao)
 │   ├── config.py           # único lugar que lê o .env
 │   ├── llms.py             # instâncias dos modelos (Gemini, Groq) e fallback
 │   ├── graph.py            # monta os agentes e o fluxo de uma pergunta (executar_fluxo_assessor)
@@ -70,7 +71,9 @@ fastAPI/
 │                           # faq.py, memoria.py, perfil.py
 ├── scripts/
 │   └── ingest_faq.py       # roda uma vez (ou quando o PDF mudar): python -m scripts.ingest_faq
-├── frontend/                # chat estático (HTML/CSS/JS puro, sem build step)
+├── frontend/                # HTML/CSS/JS puro, sem build step
+│   ├── index.html           # conversa · perfil.html · monitor.html · login.html
+│   └── assets/              # css/ (base.css = sistema de design + uma folha por tela), js/ (ui.js = menu, tema, ícones)
 ├── data/                    # PDF usado pela tool de FAQ
 ├── docs/
 │   └── roteiros/            # HTML das aulas/etapas — material de estudo, não roda no servidor
@@ -162,7 +165,7 @@ O repositório traz um `render.yaml` (Blueprint) e um `.python-version`.
 
 1. **MongoDB na nuvem**: o Render não enxerga o Mongo do seu computador. Crie um cluster gratuito (M0) no [MongoDB Atlas](https://www.mongodb.com/atlas), libere o acesso de qualquer IP (`0.0.0.0/0`, o plano gratuito do Render não tem IP fixo) e copie a connection string (`mongodb+srv://...`).
 2. Em [dashboard.render.com](https://dashboard.render.com): **New → Blueprint**, conecte este repositório e preencha as variáveis pedidas (as mesmas do `.env`, mais `MONGODB_URI` do Atlas e uma `ACESSO_WEB_SENHA` à sua escolha).
-3. Ao fim do build, o chat abre em `https://<nome-do-serviço>.onrender.com`. O navegador pede usuário (`assessor`, ou o valor de `ACESSO_WEB_USUARIO`) e a senha.
+3. Ao fim do build, o chat abre em `https://<nome-do-serviço>.onrender.com`. A tela de login pede usuário (`assessor`, ou o valor de `ACESSO_WEB_USUARIO`) e a senha; a sessão fica num cookie por 7 dias, e o botão de sair fica no menu lateral. Scripts e `curl` continuam podendo mandar HTTP Basic.
 
 Observações:
 - No plano gratuito o serviço dorme após ~15 min sem acesso; a primeira requisição depois disso leva perto de um minuto.
