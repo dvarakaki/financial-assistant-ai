@@ -39,6 +39,8 @@ from zoneinfo import ZoneInfo
 from langchain_core.callbacks import BaseCallbackHandler
 from langchain_core.outputs import LLMResult
 
+from app.config import GEMINI_MODELO
+
 _FUSO = ZoneInfo("America/Sao_Paulo")
 
 # USD por 1 milhão de tokens: (entrada, saída).
@@ -46,10 +48,12 @@ PRECO_POR_MILHAO: dict[str, tuple[float, float]] = {
     "gemini-3.6-flash":  (0.30, 2.50),
     "qwen/qwen3.8-27b":  (0.15, 0.60),
 }
+# GEMINI_MODELO trocado no .env/Render herda o placeholder do Gemini.
+PRECO_POR_MILHAO.setdefault(GEMINI_MODELO, PRECO_POR_MILHAO["gemini-3.6-flash"])
 
 # O especialista promete Gemini. Groq neste nó é o with_fallbacks de llms.py.
 _NOS_ESPECIALISTA = {"financeiro", "agenda"}
-_MODELO_ESPECIALISTA = "gemini-3.6-flash"
+_MODELO_ESPECIALISTA = GEMINI_MODELO
 
 LIMITE_TURNOS = 50
 LIMITE_P95_MS = 8_000
