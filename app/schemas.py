@@ -1,6 +1,7 @@
+from datetime import date, time
 from typing import Literal
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 class ChatRequest(BaseModel):
     """O que o navegador envia no POST /chat."""
@@ -80,3 +81,75 @@ class PerfilRequest(BaseModel):
         if self.gasto_fixo_mensal >= self.renda_mensal:
             raise ValueError("gasto_fixo_mensal deve ser menor que renda_mensal.")
         return self
+
+
+# ---------------------------------------------------------------- quadro do dia
+# Contrato com a tela Quadro (quadro.html). Os valores de coluna e etiqueta
+# são os mesmos dos CHECK da tabela quadro_cartoes (app/quadro.py).
+
+def _aparar_texto(valor):
+    """Espaços nas pontas saem; texto que sobra vazio vira None."""
+    if isinstance(valor, str):
+        return valor.strip() or None
+    return valor
+
+
+ColunaQuadro = Literal["a_fazer", "fazendo", "aguardando", "feito"]
+EtiquetaQuadro = Literal["trabalho", "estudo", "pessoal"]
+
+
+class CartaoNovo(BaseModel):
+    """POST /quadro/cartoes. dia é o dia em que o cartão começa a aparecer."""
+
+    titulo: str = Field(..., min_length=1, max_length=300, examples=["Testar a PR #151 em QA"])
+    coluna: ColunaQuadro = "a_fazer"
+    etiqueta: EtiquetaQuadro | None = Field(default=None, examples=["trabalho"])
+    horario: time | None = Field(default=None, description="Hora do dia (HH:MM), opcional.", examples=["16:00"])
+    notas: str | None = Field(default=None, max_length=2000)
+    dia: date
+
+    @field_validator("titulo", "notas", mode="before")
+    @classmethod
+    def _aparar(cls, valor):
+        return _aparar_texto(valor)
+
+
+class CartaoEdicao(BaseModel):
+    """PATCH /quadro/cartoes/{id}: só os campos enviados mudam. null apaga
+    etiqueta, horário e notas; o título não pode ficar vazio."""
+
+    titulo: str | None = Field(default=None, min_length=1, max_length=300)
+    etiqueta: EtiquetaQuadro | None = None
+    horario: time | None = None
+    notas: str | None = Field(default=None, max_length=2000)
+    dia: date | None = None
+
+    @field_validator("titulo", "notas", mode="before")
+    @classmethod
+    def _aparar(cls, valor):
+        return _aparar_texto(valor)
+
+    @model_validator(mode="after")
+    def _sem_vazios_obrigatorios(self) -> "CartaoEdicao":
+        for campo in ("titulo", "dia"):
+            if campo in self.model_fields_set and getattr(self, campo) is None:
+                raise ValueError(f"{campo} não pode ficar vazio.")
+        return self
+
+
+class MoverCartao(BaseModel):
+    """POST /quadro/cartoes/{id}/mover."""
+
+    coluna: ColunaQuadro
+    ordem: list[int] = Field(
+        default_factory=list,
+        max_length=500,
+        description="Ids da coluna de destino, de cima para baixo, já com o cartão no lugar novo.",
+    )
+    dia_vista: date = Field(..., description="O dia aberto na tela; decide o dia da conclusão.")
+
+
+class PontoRequest(BaseModel):
+    """PUT /quadro/ponto/{dia}. Sem entrada, vale o horário de agora."""
+
+    entrada: time | None = Field(default=None, examples=["14:33"])

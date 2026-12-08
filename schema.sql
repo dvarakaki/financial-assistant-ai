@@ -65,3 +65,28 @@ CREATE TABLE IF NOT EXISTS events (
 
 CREATE INDEX IF NOT EXISTS idx_events_start_time
   ON events (start_time DESC);
+
+-- Quadro do dia (tela quadro.html). app/quadro.py cria estas tabelas sozinho
+-- na primeira chamada; o texto aqui é o mesmo, para referência.
+CREATE TABLE IF NOT EXISTS quadro_cartoes (
+  id            BIGSERIAL PRIMARY KEY,
+  titulo        TEXT NOT NULL,
+  notas         TEXT,
+  coluna        TEXT NOT NULL DEFAULT 'a_fazer'
+                CHECK (coluna IN ('a_fazer', 'fazendo', 'aguardando', 'feito')),
+  etiqueta      TEXT CHECK (etiqueta IN ('trabalho', 'estudo', 'pessoal')),
+  horario       TIME,
+  dia           DATE NOT NULL,
+  posicao       DOUBLE PRECISION NOT NULL DEFAULT 0,
+  concluido_em  TIMESTAMPTZ,
+  criado_em     TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  atualizado_em TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_quadro_cartoes_dia ON quadro_cartoes (dia);
+CREATE INDEX IF NOT EXISTS idx_quadro_cartoes_coluna ON quadro_cartoes (coluna, posicao);
+
+CREATE TABLE IF NOT EXISTS quadro_ponto (
+  dia           DATE PRIMARY KEY,
+  entrada       TIME NOT NULL,
+  registrado_em TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);

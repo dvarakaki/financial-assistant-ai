@@ -35,16 +35,17 @@ class TransacaoTurno:
         self._lock = threading.Lock()
 
     @contextmanager
-    def escrita(self):
+    def escrita(self, cursor_factory=None):
         """Cursor para uma escrita, isolada num SAVEPOINT.
 
         Faz o papel do rollback() que cada tool tinha: um erro desfaz só
-        esta escrita, não as anteriores do mesmo turno.
+        esta escrita, não as anteriores do mesmo turno. cursor_factory
+        (ex.: RealDictCursor) é repassado ao psycopg2.
         """
         with self._lock:
             if self._conn is None:
                 self._conn = get_conn()
-            cur = self._conn.cursor()
+            cur = self._conn.cursor(cursor_factory=cursor_factory)
             try:
                 cur.execute("SAVEPOINT escrita;")
                 yield cur

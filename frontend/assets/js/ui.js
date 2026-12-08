@@ -59,6 +59,12 @@
     'rotate-ccw': '<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/>',
     table: '<path d="M12 3v18"/><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M3 9h18"/><path d="M3 15h18"/>',
     'chart-column': '<path d="M3 3v16a2 2 0 0 0 2 2h16"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/>',
+    kanban: '<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M8 7v7"/><path d="M12 7v4"/><path d="M16 7v9"/>',
+    'chevron-left': '<path d="m15 18-6-6 6-6"/>',
+    'chevron-right': '<path d="m9 18 6-6-6-6"/>',
+    'map-pin': '<path d="M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0"/><circle cx="12" cy="10" r="3"/>',
+    history: '<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/>',
+    'text-lines': '<path d="M17 6.1H3"/><path d="M21 12.1H3"/><path d="M15.1 18H3"/>',
   };
 
   function icon(nome, classe = '') {
@@ -159,6 +165,7 @@
   /* ------------------------------------------------ menu lateral */
   const NAV = [
     { id: 'chat', href: 'index.html', icone: 'message', rotulo: 'Conversa' },
+    { id: 'quadro', href: 'quadro.html', icone: 'kanban', rotulo: 'Quadro do dia' },
     { id: 'perfil', href: 'perfil.html', icone: 'user-circle', rotulo: 'Perfil financeiro' },
     { id: 'monitor', href: 'monitor.html', icone: 'activity', rotulo: 'Monitoramento' },
   ];

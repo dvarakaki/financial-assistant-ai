@@ -8,6 +8,7 @@ from app.config import validar_config
 from app.routes.sessions import router as sessions_router
 from app.routes.perfil import router as perfil_router
 from app.routes.monitor import router as monitor_router
+from app.routes.quadro import router as quadro_router
 from fastapi.middleware.cors import CORSMiddleware
 from app.routes.whatsapp import router as whatsapp_router
 from app.auth import (
@@ -34,6 +35,7 @@ app.include_router(chat_router)
 app.include_router(sessions_router)
 app.include_router(perfil_router)
 app.include_router(monitor_router)
+app.include_router(quadro_router)
 app.include_router(whatsapp_router)
 app.include_router(auth_router)
 

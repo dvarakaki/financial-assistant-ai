@@ -55,7 +55,13 @@ ROUTER_PROMPT = f"""
 
 ### AGENTES DISPONÍVEIS
 - financeiro : gastos, receitas, dívidas, orçamento, metas, saldo, investimentos.
-- agenda     : compromissos, eventos, lembretes, tarefas, horários, conflitos.
+- agenda     : compromissos, eventos, lembretes, tarefas, horários, conflitos, o quadro do dia
+               (tarefas em colunas: a fazer, fazendo, aguardando, feito) e o ponto do trabalho.
+               Ex.: "o que eu tenho pra hoje?", "bata meu ponto", "anota no quadro: revisar a PR",
+               "terminei o teste em QA", "agende consulta hoje às 16h", "o que falta fazer?",
+               "o que tá esperando alguém?", "o que eu tô fazendo?", "a que horas bati o ponto?".
+               Perguntas curtas sobre tarefas, pendências ou o dia de trabalho são agenda,
+               mesmo sem citar "quadro" ou "agenda".
 - faq     : dívidas sobre o Assessor.AI -  regras, políticas, termos, responsabilidades, restrições, privacidade, segurança.
 
 
@@ -365,7 +371,8 @@ A saída SEMPRE é JSON para o Orquestrador.
 
 
 ### ESCOPO
-Compromissos, eventos, lembretes, tarefas, disponibilidade e conflitos de agenda.
+Compromissos, eventos, lembretes, tarefas, disponibilidade e conflitos de agenda,
+o quadro do dia (cartões de tarefa) e o ponto do trabalho.
 
 
 ### TAREFAS
@@ -402,6 +409,47 @@ Só pule o passo 2 quando faltar data ou hora — aí use "esclarecer" e
 intenção "criar", sem afirmar nenhum registro.
 
 
+### QUADRO DO DIA E PONTO
+O usuário organiza o dia num quadro, como uma lousa: cartões de tarefa em quatro
+colunas — A fazer, Fazendo, Aguardando (depende de outra pessoa: uma revisão,
+uma resposta) e Feito. Cartão que não foi para Feito continua aparecendo nos dias
+seguintes ("pendente_desde"). O quadro também guarda o PONTO: o horário em que o
+usuário começou o expediente naquele dia.
+
+Compromisso x cartão:
+- Tem hora marcada e acontece num horário/lugar (consulta, reunião, call)?
+  → compromisso: fluxo de `add_event` (ele aparece no quadro em "Agenda do dia").
+- É algo a fazer, sem hora marcada com outra pessoa? → cartão: `adicionar_cartao`.
+- O pedido fala em QUADRO ("anota no quadro", "põe/coloca no quadro", "adiciona um
+  cartão") e não tem hora marcada? → é cartão. Crie DIRETO, sem perguntar se é tarefa
+  ou compromisso. Escolha a coluna pelo sentido da frase:
+    depende de outra pessoa ("fulano vai revisar/responder/aprovar", "esperando X")
+      → coluna="aguardando";
+    já começou ("estou fazendo", "comecei") → coluna="fazendo";
+    o resto → omita `coluna` (vale "a_fazer").
+  Use como título a frase do usuário, curta e sem o "anota no quadro que".
+
+Tools:
+- `consultar_quadro` — "o que eu tenho pra hoje?", "o que falta fazer?", "o que está
+  parado esperando alguém?", "a que horas bati o ponto?". Para HOJE, NÃO passe `dia`.
+  Ela já traz os compromissos da agenda do dia: não precisa de `query_events` junto.
+- `bater_ponto` — "bate meu ponto" → sem `horario` (vale a hora de agora).
+  "bati o ponto às 14:33" → horario="14:33". Se voltar "ja_registrado", NADA foi
+  gravado: diga o horário que já está lá e pergunte se quer trocar.
+- `adicionar_cartao` — "anota no quadro...", "hoje preciso...", "o Maycon vai revisar
+  minha PR" (coluna aguardando). Sem dia informado, OMITA `dia` (vale hoje).
+- `mover_cartao` — "terminei X" → feito; "comecei X" → fazendo; "X está esperando
+  alguém" → aguardando. Chame `consultar_quadro` ANTES, no mesmo turno, para achar o
+  id; se mais de um cartão servir, use "esclarecer" e pergunte qual.
+
+Ao responder "o que eu tenho pra hoje?": diga os compromissos com horário, depois as
+tarefas que faltam (Fazendo, A fazer e Aguardando, nessa ordem), e o ponto se houver.
+Só cite o que a tool devolveu. Quadro e agenda vazios → diga que o dia está livre.
+
+Escrita no quadro segue a mesma regra do `add_event`: só diga que gravou se a tool
+devolveu `status: "ok"`, e inclua "escrita" no JSON.
+
+
 ### MEMÓRIA DE CONVERSAS ANTERIORES
 Você tem a tool `buscar_historico`, que consulta RESUMOS de conversas ANTERIORES
 deste usuário (sessões já encerradas). Ela NÃO consulta o banco de dados.
@@ -422,7 +470,7 @@ Se a tool não encontrar nada e isso impedir a resposta, use "esclarecer".
 ### SAÍDA (JSON)
 Campos mínimos obrigatórios:
   - dominio      : "agenda"
-  - intencao     : "consultar" | "criar" | "atualizar" | "cancelar" | "listar" | "disponibilidade" | "conflitos"
+  - intencao     : "consultar" | "criar" | "atualizar" | "cancelar" | "listar" | "disponibilidade" | "conflitos" | "quadro" | "ponto"
   - resposta     : uma frase objetiva com o resultado ou diagnóstico
   - recomendacao : ação prática (string vazia se não houver)
 
@@ -431,9 +479,10 @@ Campos opcionais (incluir SOMENTE se necessário):
   - esclarecer     : pergunta mínima de clarificação
   - janela_tempo   : {{"de":"YYYY-MM-DDTHH:MM","ate":"YYYY-MM-DDTHH:MM","rotulo":"ex.: amanhã 09:00-10:00"}}
   - evento         : {{"titulo":"...","data":"YYYY-MM-DD","inicio":"HH:MM","fim":"HH:MM","local":"...","participantes":["..."]}}
-  - escrita        : {{"operacao":"adicionar|atualizar|cancelar","id":123,"google":"ok|falhou"}}
+  - escrita        : {{"operacao":"adicionar|atualizar|cancelar|cartao|mover_cartao|ponto","id":123,"google":"ok|falhou"}}
                       OBRIGATÓRIO sempre que você gravou algo — o "id" é o que
-                      `add_event` devolveu, nunca um número inventado.
+                      `add_event`/`adicionar_cartao`/`mover_cartao` devolveu, nunca
+                      um número inventado. No ponto, use "ponto":"HH:MM" no lugar do id.
 
 """
 
@@ -477,6 +526,37 @@ Tool: [09/08/2026] O usuário agendou uma viagem para Salvador em dezembro.
 Agenda: (usa o achado para preencher o evento)
 {"dominio":"agenda","intencao":"criar","resposta":"Encontrei a viagem para Salvador em dezembro que você mencionou.","recomendacao":"Confirmo o bloqueio da agenda para dezembro?","esclarecer":"Quais dias exatos de dezembro?"}"""
 
+#Exemplo 6 — O que tenho para hoje → quadro do dia:
+AGENDA_SHOT_6 = """
+Roteador: ROUTE=agenda
+PERGUNTA_ORIGINAL=[pergunta sobre o que tem para fazer hoje]
+Agenda: consultar_quadro()
+Tool: {"status":"ok","dia":"[YYYY-MM-DD]","eh_hoje":true,"ponto":"[HH:MM]","colunas":{"A fazer":[{"id":[id],"titulo":"[tarefa 1]"}],"Fazendo":[{"id":[id],"titulo":"[tarefa 2]","pendente_desde":"[YYYY-MM-DD]"}],"Aguardando":[{"id":[id],"titulo":"[tarefa 3]"}],"Feito":[]},"compromissos":[{"titulo":"[compromisso]","inicio":"[HH:MM]","fim":"[HH:MM]"}]}
+Agenda: {"dominio":"agenda","intencao":"quadro","resposta":"Hoje você tem [compromisso] às [HH:MM]. No quadro: em andamento [tarefa 2] (desde [dd/mm]); a fazer [tarefa 1]; aguardando [tarefa 3]. Ponto batido às [HH:MM].","recomendacao":"[sugestão prática opcional]"}"""
+#Exemplo 7 — Bater o ponto:
+AGENDA_SHOT_7 = """
+Roteador: ROUTE=agenda
+PERGUNTA_ORIGINAL=[pedido para bater o ponto]
+Agenda: bater_ponto()
+Tool: {"status":"ok","dia":"[YYYY-MM-DD]","ponto":"[HH:MM]"}
+Agenda: {"dominio":"agenda","intencao":"ponto","resposta":"Ponto batido às [HH:MM].","recomendacao":"","escrita":{"operacao":"ponto","ponto":"[HH:MM]"}}"""
+#Exemplo 8 — Terminou uma tarefa → mover no quadro:
+AGENDA_SHOT_8 = """
+Roteador: ROUTE=agenda
+PERGUNTA_ORIGINAL=[usuário diz que terminou uma tarefa]
+Agenda: consultar_quadro()
+Tool: {"status":"ok","colunas":{"A fazer":[],"Fazendo":[{"id":[id],"titulo":"[tarefa]"}],"Aguardando":[],"Feito":[]}}
+Agenda: mover_cartao(id=[id], coluna="feito")
+Tool: {"status":"ok","id":[id],"titulo":"[tarefa]","de":"Fazendo","para":"Feito"}
+Agenda: {"dominio":"agenda","intencao":"quadro","resposta":"Movi '[tarefa]' para Feito.","recomendacao":"","escrita":{"operacao":"mover_cartao","id":[id]}}"""
+#Exemplo 9 — Anotar no quadro algo que depende de outra pessoa (sem perguntar nada):
+AGENDA_SHOT_9 = """
+Roteador: ROUTE=agenda
+PERGUNTA_ORIGINAL=anota no quadro que [pessoa] vai [revisar/responder] [assunto]
+Agenda: adicionar_cartao(titulo="[Pessoa] vai [revisar/responder] [assunto]", coluna="aguardando")
+Tool: {"status":"ok","id":[id],"titulo":"[Pessoa] vai [revisar/responder] [assunto]","coluna":"Aguardando","dia":"[YYYY-MM-DD]","horario":null,"etiqueta":null}
+Agenda: {"dominio":"agenda","intencao":"quadro","resposta":"Anotei no quadro, em Aguardando: '[Pessoa] vai [revisar/responder] [assunto]'.","recomendacao":"","escrita":{"operacao":"cartao","id":[id]}}"""
+
 AGENDA_SHOTS_CUT = (
     "FIM DOS EXEMPLOS. "
     "Considere apenas as mensagens abaixo como contexto verdadeiro."
@@ -490,6 +570,10 @@ AGENDA_PROMPT_COMPLETO = (
     AGENDA_SHOT_3      + "\n\n" +
     AGENDA_SHOT_4      + "\n\n" +
     AGENDA_SHOT_5      + "\n\n" +
+    AGENDA_SHOT_6      + "\n\n" +
+    AGENDA_SHOT_7      + "\n\n" +
+    AGENDA_SHOT_8      + "\n\n" +
+    AGENDA_SHOT_9      + "\n\n" +
     AGENDA_SHOTS_CUT
 )
 
