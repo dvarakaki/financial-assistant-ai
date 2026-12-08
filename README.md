@@ -129,8 +129,8 @@ O chat abre em `http://127.0.0.1:8000/`, e a documentação interativa (Swagger)
 
 | Método | Rota | Descrição |
 |---|---|---|
-| `POST` | `/chat` | Envia uma pergunta (`session_id` + `pergunta`) e recebe a resposta do assessor |
-| `POST` | `/chat/stream` | Mesma conversa, contada ao vivo em NDJSON: passos do fluxo e das tools, resumo do raciocínio do Gemini e, depois do juiz, a resposta (eventos em `app/ao_vivo.py`). É a rota que o chat web usa |
+| `POST` | `/chat` | Envia uma pergunta (`session_id` + `pergunta`) e recebe a resposta do assessor e, quando houver, os gráficos (`graficos`, formato em `app/graficos.py`) |
+| `POST` | `/chat/stream` | Mesma conversa, contada ao vivo em NDJSON: passos do fluxo e das tools, resumo do raciocínio do Gemini e, depois do juiz, o gráfico (se houver) e a resposta (eventos em `app/ao_vivo.py`). É a rota que o chat web usa |
 | `POST` | `/sessions/{session_id}/iniciar` | Abre uma sessão explicitamente (opcional — `/chat` já abre sozinho) |
 | `POST` | `/sessions/{session_id}/encerrar` | Encerra a sessão: gera o resumo via LLM e grava no Mongo |
 | `GET` | `/health` | Status da API e checagem de variáveis de ambiente obrigatórias |

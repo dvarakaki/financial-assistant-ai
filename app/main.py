@@ -65,7 +65,13 @@ async def proteger_rotas_externas(request: Request, call_next):
                 return _pedir_login(request)
         elif PROTEGER_ROTAS_EXTERNAS:
             return JSONResponse(status_code=404, content={"detail": "Not Found"})
-    return await call_next(request)
+    resposta = await call_next(request)
+    # Tela (HTML, CSS, JS): o navegador confere a versão a cada carga (um 304
+    # barato, pelo ETag). Sem isso, depois de um deploy ele podia juntar um
+    # chat.js novo com um chat.css velho do cache.
+    if caminho == "/" or caminho.startswith("/assets/") or caminho.endswith(".html"):
+        resposta.headers.setdefault("Cache-Control", "no-cache")
+    return resposta
 
 
 @app.get("/health")
