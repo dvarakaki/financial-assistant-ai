@@ -27,6 +27,11 @@ class ChatResponse(BaseModel):
     """O que a api devolve no POST /chat."""
     resposta: str
     agentes_chamados: list[str] = Field(default_factory=list)
+    graficos: list[dict] = Field(
+        default_factory=list,
+        description="Gráficos montados dos dados das tools (formato em app/graficos.py). "
+                    "Só vêm junto de resposta aprovada pelo juiz.",
+    )
 
 class SessionResponse(BaseModel):
     """O que a api devolve nas rotas de ciclo de vida da sessão (iniciar/encerrar)"""

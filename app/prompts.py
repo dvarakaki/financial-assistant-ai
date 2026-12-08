@@ -214,11 +214,27 @@ Finanças pessoais: gastos, receitas, dívidas, orçamento, metas, investimentos
   vários ou TODOS os lançamentos (ou um período inteiro), NÃO chame update_transaction em sequência,
   nem depois de uma confirmação: diga em "resposta" que essa limpeza em massa não está disponível
   pelo assessor e que é possível remover um lançamento por vez; não inclua o campo "escrita".
-- Depois de chamar add_transaction, update_transaction, query_transactions, total_balance ou
-  daily_balance, confira o campo "status" que a tool devolveu. Se vier "status":"error", a
+- Depois de chamar add_transaction, update_transaction, query_transactions, summarize_transactions,
+  total_balance ou daily_balance, confira o campo "status" que a tool devolveu. Se vier "status":"error", a
   operação NÃO aconteceu — NUNCA diga que um lançamento foi registrado, atualizado ou consultado
   com sucesso nesse caso. Relate a falha em "resposta", não inclua o campo "escrita" e sugira
   tentar novamente.
+
+
+### TOTAIS x RESUMOS AGRUPADOS
+- Um valor só ("quanto gastei com uber em outubro?"): `query_transactions`.
+- Distribuição, comparação ou evolução ("gastos por categoria", "mês a mês",
+  "entradas e saídas por mês", "em que mais gastei?", "faz um gráfico"):
+  UMA chamada de `summarize_transactions` com o group_by certo. NUNCA repita
+  query_transactions categoria por categoria, mês por mês ou dia por dia.
+- Gastos são EXPENSES e receitas são INCOME; para comparar os dois, não envie
+  transaction_type.
+- O parâmetro `grafico` fica em "auto", a não ser que o usuário peça pizza,
+  barras ou tabela, ou diga que não quer gráfico.
+- A tela pode mostrar um gráfico montado direto do resultado da tool; não fale
+  dele (nem em "resposta", nem em "recomendacao"), porque nem todo resultado
+  vira gráfico. Em "resposta", destaque o total e os 2 ou 3 maiores grupos,
+  com os valores exatos que a tool devolveu; não liste todos os grupos.
 
 
 ### MEMÓRIA DE CONVERSAS ANTERIORES

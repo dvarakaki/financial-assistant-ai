@@ -1,4 +1,8 @@
-from typing import Optional, List
+import json
+from datetime import date, datetime, timedelta
+from typing import Literal, Optional, List
+from zoneinfo import ZoneInfo
+
 from langchain.tools import tool
 from langchain_core.runnables import RunnableConfig
 from pydantic import BaseModel, Field
@@ -32,7 +36,9 @@ class DailyBalanceArgs(BaseModel):
 
 alias_transaction = {
     "INCOME": "INCOME", "ENTRADA": "INCOME", "SALARIO": "INCOME", "GANHEI": "INCOME", "RECEBA": "INCOME",
+    "ENTRADAS": "INCOME", "RECEITA": "INCOME", "RECEITAS": "INCOME",
     "EXPENSE": "EXPENSES", "EXPENSES": "EXPENSES", "DESPESA": "EXPENSES", "PAGO": "EXPENSES", "COMPRA": "EXPENSES", "GASTO": "EXPENSES",
+    "GASTOS": "EXPENSES", "DESPESAS": "EXPENSES", "SAIDA": "EXPENSES", "SAIDAS": "EXPENSES", "SAÍDA": "EXPENSES", "SAÍDAS": "EXPENSES",
     "TRANSFER": "TRANSFER", "TRANSFERENCIA": "TRANSFER"
 }
 
@@ -335,4 +341,180 @@ def update_transaction(
         return {"status": "error", "message": "Não foi possível atualizar a transação no momento."}
 
 
-TOOLS = [add_transaction, query_transactions, total_balance, daily_balance, update_transaction]
+# --- RESUMO AGRUPADO (alimenta os gráficos do chat) ---
+#
+# query_transactions devolve uma soma só. Para "gastos por categoria" o modelo
+# chamava a tool uma vez por categoria (chegou a 22 chamadas num turno). Esta
+# faz o agrupamento no Postgres, numa consulta. O resultado vai ao modelo como
+# texto e, inteiro, no artifact da ToolMessage: é de lá que app/graficos.py
+# monta o gráfico, sem passar números pelo modelo.
+
+_FUSO = ZoneInfo("America/Sao_Paulo")
+_MAX_DIAS = 92
+_DIA_LOCAL = "(t.occurred_at AT TIME ZONE 'America/Sao_Paulo')"
+_CHAVE_DO_GRUPO = {
+    "categoria": "COALESCE(c.name, 'outros')",
+    "mes": f"to_char({_DIA_LOCAL}, 'YYYY-MM')",
+    "dia": f"to_char({_DIA_LOCAL}::date, 'YYYY-MM-DD')",
+}
+_TIPO_ID = {"INCOME": 1, "EXPENSES": 2}
+_SERIE_DO_TIPO = {"INCOME": "entradas", "EXPENSES": "saidas"}
+
+
+class SummarizeTransactionsArgs(BaseModel):
+    group_by: Literal["categoria", "mes", "dia"] = Field(
+        ...,
+        description="Como agrupar: categoria, mes (YYYY-MM) ou dia (YYYY-MM-DD), no horário de Brasília.",
+    )
+    transaction_type: Optional[str] = Field(
+        default=None,
+        description="INCOME (só entradas) ou EXPENSES (só saídas/gastos). Ausente: entradas e saídas lado a lado.",
+    )
+    date_from: Optional[str] = Field(default=None, description="Data inicial (YYYY-MM-DD), inclusive.")
+    date_to: Optional[str] = Field(default=None, description="Data final (YYYY-MM-DD), inclusive.")
+    description: Optional[str] = Field(default=None, description="Filtro de texto na descrição ou no texto original.")
+    grafico: Literal["auto", "barras", "pizza", "tabela", "nenhum"] = Field(
+        default="auto",
+        description=(
+            "Como a tela mostra o resultado. auto: o sistema escolhe. Use pizza, barras ou tabela só "
+            "quando o usuário pedir esse formato, e nenhum quando ele disser que não quer gráfico."
+        ),
+    )
+
+
+def _data_iso(texto: Optional[str]) -> Optional[date]:
+    try:
+        return date.fromisoformat(str(texto).strip()[:10])
+    except ValueError:
+        return None
+
+
+def _grupos_do_periodo(group_by: str, inicio: date, fim: date) -> list[str]:
+    """Todos os meses ou dias entre inicio e fim, para o gráfico não pular os vazios."""
+    if group_by == "dia":
+        return [(inicio + timedelta(days=i)).isoformat() for i in range((fim - inicio).days + 1)]
+    grupos, ano, mes = [], inicio.year, inicio.month
+    while (ano, mes) <= (fim.year, fim.month):
+        grupos.append(f"{ano:04d}-{mes:02d}")
+        ano, mes = (ano + 1, 1) if mes == 12 else (ano, mes + 1)
+    return grupos
+
+
+def _data_do_grupo(group_by: str, grupo: str) -> date:
+    return date.fromisoformat(grupo if group_by == "dia" else f"{grupo}-01")
+
+
+def resumir_transacoes(
+    group_by: str,
+    transaction_type: Optional[str] = None,
+    date_from: Optional[str] = None,
+    date_to: Optional[str] = None,
+    description: Optional[str] = None,
+) -> dict:
+    """Entradas e/ou saídas somadas por grupo. Transferências e lançamentos
+    zerados (removidos pelo usuário) ficam de fora, como no total_balance."""
+    if group_by not in _CHAVE_DO_GRUPO:
+        return {"status": "error", "message": "group_by deve ser categoria, mes ou dia."}
+
+    tipo = None
+    if transaction_type:
+        bruto = transaction_type.strip().upper()
+        tipo = alias_transaction.get(bruto, bruto)
+        if tipo not in _TIPO_ID:
+            return {"status": "error", "message": "transaction_type deve ser INCOME ou EXPENSES; transferências não entram no resumo."}
+    series = [_SERIE_DO_TIPO[tipo]] if tipo else ["entradas", "saidas"]
+
+    inicio, fim = _data_iso(date_from), _data_iso(date_to)
+    if (date_from and not inicio) or (date_to and not fim):
+        return {"status": "error", "message": "Use datas no formato YYYY-MM-DD."}
+    if inicio and fim and inicio > fim:
+        return {"status": "error", "message": "date_from é depois de date_to."}
+    if group_by == "dia" and inicio and fim and (fim - inicio).days + 1 > _MAX_DIAS:
+        return {"status": "error", "message": f"Período longo demais para agrupar por dia (máximo {_MAX_DIAS} dias). Agrupe por mes."}
+
+    sql = f"""
+        SELECT {_CHAVE_DO_GRUPO[group_by]} AS grupo,
+               COALESCE(SUM(t.amount) FILTER (WHERE t.type = 1), 0) AS entradas,
+               COALESCE(SUM(t.amount) FILTER (WHERE t.type = 2), 0) AS saidas,
+               COUNT(*) AS lancamentos
+        FROM transactions t
+        LEFT JOIN categories c ON c.id = t.category_id
+        WHERE t.type IN (1, 2) AND t.amount <> 0
+    """
+    params: List[object] = []
+    if tipo:
+        sql += " AND t.type = %s"
+        params.append(_TIPO_ID[tipo])
+    if description:
+        sql += " AND (t.description ILIKE %s OR t.source_text ILIKE %s)"
+        params.extend([f"%{description}%", f"%{description}%"])
+    if inicio:
+        sql += f" AND {_DIA_LOCAL}::date >= %s"
+        params.append(inicio.isoformat())
+    if fim:
+        sql += f" AND {_DIA_LOCAL}::date <= %s"
+        params.append(fim.isoformat())
+    sql += " GROUP BY 1"
+
+    linhas_sql = _execute_select(sql, tuple(params))
+    if linhas_sql is None:
+        return {"status": "error", "message": "Não foi possível consultar as transações no momento."}
+
+    por_grupo = {
+        str(linha["grupo"]): {
+            **{serie: round(float(linha[serie] or 0), 2) for serie in series},
+            "lancamentos": int(linha["lancamentos"] or 0),
+        }
+        for linha in linhas_sql
+    }
+
+    if group_by == "categoria":
+        ordem = sorted(por_grupo, key=lambda g: -sum(por_grupo[g][s] for s in series))
+    elif por_grupo:
+        datas = [_data_do_grupo(group_by, g) for g in por_grupo]
+        primeiro = inicio or min(datas)
+        # Não inventa dias ou meses futuros vazios ("este mês" no dia 7 para no dia 7).
+        ultimo = min(fim or max(datas), max(datetime.now(_FUSO).date(), max(datas)))
+        if group_by == "dia" and (ultimo - primeiro).days + 1 > _MAX_DIAS:
+            return {"status": "error", "message": f"Período longo demais para agrupar por dia (máximo {_MAX_DIAS} dias). Informe date_from e date_to ou agrupe por mes."}
+        ordem = _grupos_do_periodo(group_by, primeiro, ultimo)
+    else:
+        ordem = []
+
+    vazio = {**{serie: 0.0 for serie in series}, "lancamentos": 0}
+    linhas = [{"grupo": grupo, **por_grupo.get(grupo, vazio)} for grupo in ordem]
+    return {
+        "status": "ok",
+        "agrupado_por": group_by,
+        "de": inicio.isoformat() if inicio else None,
+        "ate": fim.isoformat() if fim else None,
+        "filtro_texto": description or None,
+        "moeda": "BRL",
+        "series": series,
+        "linhas": linhas,
+        "totais": {serie: round(sum(l[serie] for l in linhas), 2) for serie in series},
+    }
+
+
+@tool(
+    "summarize_transactions",
+    args_schema=SummarizeTransactionsArgs,
+    response_format="content_and_artifact",
+)
+def summarize_transactions(
+    group_by: str,
+    transaction_type: Optional[str] = None,
+    date_from: Optional[str] = None,
+    date_to: Optional[str] = None,
+    description: Optional[str] = None,
+    grafico: str = "auto",
+):
+    """Soma entradas e/ou saídas agrupadas por categoria, mês ou dia, numa única consulta.
+    Use para distribuição, comparação ou evolução: "gastos por categoria", "mês a mês",
+    "entradas e saídas por mês", "gráfico dos meus gastos". Ignora TRANSFER."""
+    resumo = resumir_transacoes(group_by, transaction_type, date_from, date_to, description)
+    # O modelo lê o texto; o gráfico sai do artifact, que o modelo não vê.
+    return json.dumps(resumo, ensure_ascii=False), {**resumo, "grafico": grafico}
+
+
+TOOLS = [add_transaction, query_transactions, summarize_transactions, total_balance, daily_balance, update_transaction]

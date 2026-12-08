@@ -212,9 +212,9 @@
         </div>`;
   }
 
-  // Põe o texto da resposta (e os botões) no corpo de uma mensagem do
-  // assessor que já está na tela, com os passos e o raciocínio acima.
-  function preencherResposta(el, texto, agentes) {
+  // Põe o texto da resposta, os gráficos (se vieram) e os botões no corpo de
+  // uma mensagem do assessor que já está na tela, com os passos acima.
+  function preencherResposta(el, texto, agentes, graficos = []) {
     el.classList.add('is-nova');
     const podeCopiar = Boolean(navigator.clipboard && window.isSecureContext);
     const tags = (agentes || [])
@@ -234,7 +234,18 @@
     // para a resposta nunca demorar a ficar inteira na tela
     const blocos = el.querySelectorAll('.prose > *');
     blocos.forEach((bloco, i) => bloco.style.setProperty('--i', String(Math.min(i, 4))));
-    el.querySelector('.msg__actions').style.setProperty('--i', String(Math.min(blocos.length, 5)));
+    let proximo = Math.min(blocos.length, 5);
+
+    // Os números do gráfico vêm do banco, não do texto do modelo
+    // (app/graficos.py); o desenho é do assets/js/graficos.js.
+    const acoes = el.querySelector('.msg__actions');
+    for (const grafico of graficos) {
+      const figura = window.Graficos?.criar(grafico);
+      if (!figura) continue;
+      figura.style.setProperty('--i', String(proximo++));
+      acoes.before(figura);
+    }
+    acoes.style.setProperty('--i', String(proximo));
 
     el.querySelector('[data-copiar]')?.addEventListener('click', async (evento) => {
       const botao = evento.currentTarget;
@@ -399,7 +410,7 @@
     }
 
     // status: aprovado | segura | bloqueado | erro
-    function concluir({ texto, status }) {
+    function concluir({ texto, status, graficos }) {
       if (concluido) return;
       concluido = true;
       clearInterval(relogio);
@@ -423,7 +434,7 @@
       if (status !== 'erro' && !mexeuNoPainel) recolher();
       if (texto != null) {
         const agentes = ROTULO_DA_ROTA[rota] ? [ROTULO_DA_ROTA[rota]] : [];
-        preencherResposta(el, texto, agentes);
+        preencherResposta(el, texto, agentes, graficos);
       }
       if (estavaNoFinal) rolarParaFinal();
     }
@@ -546,14 +557,16 @@
 
       let textoFinal = null;
       let terminou = false;
+      const graficos = [];
       for await (const evento of lerEventos(resposta)) {
         if (evento.type === 'etapa') aoVivo.etapa(evento);
         else if (evento.type === 'pensamento') aoVivo.pensamento(evento);
         else if (evento.type === 'rota') aoVivo.rota(evento.rota);
+        else if (evento.type === 'grafico') graficos.push(evento.grafico);
         else if (evento.type === 'resposta') textoFinal = evento.texto;
         else if (evento.type === 'erro') throw new Error(evento.mensagem || 'O assessor teve um erro interno.');
         else if (evento.type === 'fim') {
-          aoVivo.concluir({ texto: textoFinal ?? '(resposta vazia)', status: evento.status });
+          aoVivo.concluir({ texto: textoFinal ?? '(resposta vazia)', status: evento.status, graficos });
           terminou = true;
         }
       }

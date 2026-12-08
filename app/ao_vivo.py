@@ -17,6 +17,7 @@ Eventos, um dict por linha de NDJSON:
     etapa       id, status (inicio|fim), texto[, pai][, falhou]
     pensamento  delta[, pai]
     rota        rota (financeiro|agenda|faq|direta)
+    grafico     grafico (formato em app/graficos.py; só depois do juiz aprovar)
     resposta    texto                          (pela rota, depois do juiz)
     fim         status (aprovado|segura|bloqueado)
     erro        mensagem
@@ -49,6 +50,7 @@ PASSOS: dict[str, tuple[str, str]] = {
 # "preparando": o Postgres só confirma depois do juiz (TransacaoTurno).
 PASSOS_DAS_TOOLS: dict[str, tuple[str, str]] = {
     "query_transactions":          ("Buscando seus lançamentos…", "Lançamentos consultados"),
+    "summarize_transactions":      ("Agrupando seus lançamentos…", "Lançamentos agrupados"),
     "total_balance":               ("Calculando o saldo…", "Saldo calculado"),
     "daily_balance":               ("Calculando o saldo do dia…", "Saldo do dia calculado"),
     "add_transaction":             ("Preparando o lançamento…", "Lançamento preparado"),
@@ -141,6 +143,9 @@ class AoVivo:
         self._observador = _ObservadorDeTools(self) if emitir else None
         # Como o turno terminou, para a rota mandar no evento "fim".
         self.desfecho = "aprovado"
+        # Gráficos aprovados no turno. Ficam guardados mesmo sem `emitir`:
+        # o POST /chat os devolve junto da resposta.
+        self.graficos: list[dict] = []
 
     @property
     def ligado(self) -> bool:
@@ -153,6 +158,10 @@ class AoVivo:
             self._emitir(evento)
         except Exception as exc:  # contar o progresso nunca pode derrubar o turno
             print(f"[ao_vivo] evento perdido: {type(exc).__name__}: {exc}")
+
+    def mostrar_grafico(self, grafico: dict) -> None:
+        self.graficos.append(grafico)
+        self.avisar({"type": "grafico", "grafico": grafico})
 
     def evento_de_etapa(self, id_: str, status: str, texto: str, *, filho: bool = False, falhou: bool = False) -> dict:
         evento = {"type": "etapa", "id": id_, "status": status, "texto": texto}

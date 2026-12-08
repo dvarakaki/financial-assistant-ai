@@ -18,10 +18,12 @@ router= APIRouter(tags=["chat"])
 @router.post("/chat", response_model=ChatResponse)
 def conversar(requisicao: ChatRequest) -> ChatResponse:
     """Uma mensagem do usuário, uma resposta do assessor."""
+    ao_vivo = AoVivo()  # sem emitir: só guarda os gráficos do turno
     resposta = executar_fluxo_assessor(
-        requisicao.pergunta, requisicao.session_id, requisicao.user_id
+        requisicao.pergunta, requisicao.session_id, requisicao.user_id,
+        ao_vivo=ao_vivo,
     )
-    return ChatResponse(resposta=resposta)
+    return ChatResponse(resposta=resposta, graficos=ao_vivo.graficos)
 
 
 # Sem evento por este tempo, vai uma linha em branco: sinal de vida para o

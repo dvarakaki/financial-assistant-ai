@@ -3,6 +3,7 @@ import re
 from langchain.agents import create_agent
 from langchain_core.messages import BaseMessage
 from app.ao_vivo import AoVivo
+from app.graficos import grafico_do_turno
 from app.guardrail import anonimizar_entrada, guardrail_entrada, guardrail_saida
 from app.infra.db import TransacaoTurno
 from app.juiz import FRASE_SEGURA, julgar
@@ -231,6 +232,16 @@ def executar_fluxo_assessor(
         # a conexão e o Postgres descarta o que as tools gravaram.
         if resposta.strip() and resposta != FRASE_SEGURA:
             transacao.confirmar()
+            # O gráfico sai do resultado das tools (app/graficos.py) e só
+            # aparece junto de uma resposta aprovada. Falhar aqui não pode
+            # custar o turno: a resposta já está pronta.
+            try:
+                grafico = grafico_do_turno(msgs_especialista)
+            except Exception as exc:
+                print(f"[graficos] falhou: {type(exc).__name__}: {exc}")
+                grafico = None
+            if grafico:
+                ao_vivo.mostrar_grafico(grafico)
 
         salvar_mensagem(session_id, "human",     pergunta_usuario_anonimizado, user_id=user_id)
         salvar_mensagem(session_id, "assistant", resposta, user_id=user_id)
