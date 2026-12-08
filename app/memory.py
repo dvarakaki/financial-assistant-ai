@@ -26,6 +26,7 @@ Funções
 ----------------
   iniciar_sessao(session_id, user_id)        → cria documento no MongoDB
   salvar_mensagem(session_id, role, content)  → adiciona mensagem na sessão ativa
+  mensagens_recentes(session_id)              → últimas mensagens da sessão ativa (memória de curto prazo)
   encerrar_sessao(session_id)                 → gera resumo e salva no documento + Qdrant
 """
 
@@ -129,6 +130,48 @@ def salvar_mensagem(
             "$set":  {"atualizada_em": _agora()},
         },
     )
+
+
+# Papéis gravados por salvar_mensagem -> papéis que os agentes entendem.
+_PAPEIS_DOS_AGENTES = {
+    "human": "user", "usuario": "user", "user": "user",
+    "assistant": "assistant", "assistente": "assistant",
+}
+
+
+def mensagens_recentes(
+    session_id: str, limite: int = 8, max_caracteres: int = 1500
+) -> list[dict]:
+    """Últimas mensagens da conversa em andamento, prontas para os agentes.
+
+    É a memória de curto prazo. Sem ela, cada pergunta chega sozinha aos
+    agentes, e respostas como "confirmo" ou "alimentação" (a uma pergunta do
+    próprio assessor) perdem o sentido. A memória de longo prazo — resumos de
+    sessões já encerradas — continua com a tool buscar_historico.
+
+    `limite` conta mensagens (8 = as últimas 4 trocas). Mensagens longas são
+    cortadas em `max_caracteres` para o contexto não crescer sem controle.
+    """
+    doc_id = _doc_id_da_sessao(session_id)
+    if not doc_id:
+        return []
+
+    doc = col_sessoes.find_one({"_id": doc_id}, {"mensagens": {"$slice": -limite}})
+    historico = []
+    for msg in (doc or {}).get("mensagens", []):
+        papel = _PAPEIS_DOS_AGENTES.get(msg.get("role"))
+        conteudo = str(msg.get("content") or "").strip()
+        if not papel or not conteudo:
+            continue
+        if len(conteudo) > max_caracteres:
+            conteudo = conteudo[:max_caracteres].rstrip() + " […]"
+        historico.append({"role": papel, "content": conteudo})
+
+    # O corte pode começar numa resposta do assessor; o histórico sempre abre
+    # com uma fala do usuário (alguns provedores de modelo exigem isso).
+    while historico and historico[0]["role"] != "user":
+        historico.pop(0)
+    return historico
 
 
 def encerrar_sessao(session_id: str) -> str:

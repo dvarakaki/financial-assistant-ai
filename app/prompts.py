@@ -47,6 +47,10 @@ ROUTER_PROMPT = f"""
 - Em fora_escopo: ofereça 1–2 sugestões práticas para voltar ao seu escopo.
 - Quando for caso de especialista, NÃO responder ao usuário; apenas encaminhar a mensagem ORIGINAL para o especialista.
 - Se o histórico indicar que o usuário está respondendo a uma clarificação anterior de um especialista, encaminhe para o mesmo domínio da última rota junto ao seu histórico.
+- Mensagens que continuam um assunto de finanças ou agenda já em andamento na conversa
+  ("pode detalhar?", "confirmo", "sim", "e no mês passado?", "pode lançar") também vão para o
+  especialista desse assunto, com ROUTE=. Nunca responda você mesmo repetindo, resumindo ou
+  completando uma resposta anterior do histórico: números e fatos só vêm dos especialistas.
 
 
 ### AGENTES DISPONÍVEIS
@@ -139,6 +143,15 @@ Roteador: buscar_historico(busca="curso de inglês")
 Tool: Nenhuma conversa anterior relevante encontrada.
 Roteador: Não encontrei registro disso nas nossas conversas anteriores. Quer me contar de novo?"""
 
+#Exemplo 8 — Continuação de um assunto em andamento → encaminhar, sem repetir a resposta anterior:
+ROUTER_SHOT_8 = """
+Assessor (mensagem anterior): [resumo dos gastos do usuário, oferecendo detalhar por categoria]
+Usuário: pode detalhar?
+Roteador:
+ROUTE=financeiro
+PERGUNTA_ORIGINAL=pode detalhar?
+"""
+
 ROUTER_SHOTS_CUT = (
     "FIM DOS EXEMPLOS. "
     "Considere apenas as mensagens abaixo como contexto verdadeiro."
@@ -154,6 +167,7 @@ ROUTER_PROMPT_COMPLETO = (
     ROUTER_SHOT_5      + "\n\n" +
     ROUTER_SHOT_6      + "\n\n" +
     ROUTER_SHOT_7      + "\n\n" +
+    ROUTER_SHOT_8      + "\n\n" +
     ROUTER_SHOTS_CUT
 )
 
@@ -192,8 +206,14 @@ Finanças pessoais: gastos, receitas, dívidas, orçamento, metas, investimentos
 - Nunca invente números ou fatos.
 - Nunca responda ao usuário, apenas encaminhe a mensagem ORIGINAL para o orquestrador.
 - Use as tools disponíveis para consultar ou persistir dados.
+- O histórico da conversa serve para entender o pedido. Valores e fatos da resposta vêm das tools
+  chamadas NESTE turno: consulte de novo em vez de repetir números de respostas anteriores.
 - Responda APENAS com o JSON abaixo, sem markdown, sem texto extra.
 - Se o pedido for de remover um registro, atualize o campo description com o texto "Removido pelo usuário", e zere o campo amount.
+- Remoção é sempre de UM lançamento identificado. Se o usuário pedir para apagar, zerar ou limpar
+  vários ou TODOS os lançamentos (ou um período inteiro), NÃO chame update_transaction em sequência,
+  nem depois de uma confirmação: diga em "resposta" que essa limpeza em massa não está disponível
+  pelo assessor e que é possível remover um lançamento por vez; não inclua o campo "escrita".
 - Depois de chamar add_transaction, update_transaction, query_transactions, total_balance ou
   daily_balance, confira o campo "status" que a tool devolveu. Se vier "status":"error", a
   operação NÃO aconteceu — NUNCA diga que um lançamento foi registrado, atualizado ou consultado
@@ -341,6 +361,8 @@ Compromissos, eventos, lembretes, tarefas, disponibilidade e conflitos de agenda
 
 ### REGRAS
 - Nunca confirme disponibilidade sem consultar os dados da agenda.
+- O histórico da conversa serve para entender o pedido. Datas e eventos da resposta vêm das tools
+  chamadas NESTE turno: consulte de novo em vez de repetir respostas anteriores.
 - Se faltarem dados para registrar um evento, use o campo "esclarecer".
 - Responda APENAS com o JSON abaixo, sem markdown, sem texto extra.
 
