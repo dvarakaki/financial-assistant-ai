@@ -46,10 +46,18 @@
         && s.valores.every((v) => Number.isFinite(v) && v >= 0));
   }
 
-  // Cor de cada série (barras e colunas) ou de cada parte (participação).
+  // Cor de cada parte (participação), pela posição.
   // "Demais categorias" fica cinza: é resto, não uma categoria.
   function classeDaCor(posicao, rotulo) {
     return rotulo === DEMAIS ? 'grafico__cor--demais' : `grafico__cor--${posicao + 1}`;
+  }
+
+  // Cor de cada série (barras e colunas): segue o que ela é, não a posição.
+  // Entradas são sempre verdes e saídas sempre laranja, sozinhas ou juntas,
+  // no chat e no painel.
+  const COR_DA_SERIE = { entradas: 1, saidas: 2 };
+  function corDaSerie(g, j) {
+    return `grafico__cor--${COR_DA_SERIE[g.series[j]?.chave] ?? j + 1}`;
   }
 
   /* ------------------------------------------------ dica (hover e foco) */
@@ -93,7 +101,7 @@
       if (g.agrupado_por === 'categoria' && total > 0) linhas.push({ valor: PCT.format(valor / total), nome: 'do total' });
       return linhas;
     }
-    return g.series.map((s, j) => ({ valor: BRL.format(s.valores[i]), nome: s.nome, cor: classeDaCor(j) }));
+    return g.series.map((s, j) => ({ valor: BRL.format(s.valores[i]), nome: s.nome, cor: corDaSerie(g, j) }));
   }
 
   function textoFalado(g, i) {
@@ -114,7 +122,7 @@
       let ancora = null;
       g.series.forEach((serie, j) => {
         const linha = no('div', 'hbarras__linha');
-        const barra = no('span', `hbarras__barra ${classeDaCor(j)}`);
+        const barra = no('span', `hbarras__barra ${corDaSerie(g, j)}`);
         barra.setAttribute('aria-hidden', 'true');
         barra.style.setProperty('--v', String(serie.valores[i] / maior));
         ancora = ancora || barra;
@@ -223,7 +231,7 @@
           const yy = y(v);
           topoDoGrupo = Math.min(topoDoGrupo, yy);
           const coluna = noSvg('path', { d: caminhoDaColuna(x, yy, larguraColuna, base) });
-          coluna.classList.add('colunas__coluna', classeDaCor(j));
+          coluna.classList.add('colunas__coluna', corDaSerie(g, j));
           if (primeiraVez && !reduzirMovimento()) {
             coluna.classList.add('is-entrando');
             coluna.style.animationDelay = `${Math.min(i, 24) * 18}ms`;
@@ -423,7 +431,7 @@
       const legenda = no('ul', 'grafico__legenda');
       g.series.forEach((s, j) => {
         const item = no('li', 'grafico__legenda-item');
-        item.appendChild(no('span', `grafico__amostra ${classeDaCor(j)}`));
+        item.appendChild(no('span', `grafico__amostra ${corDaSerie(g, j)}`));
         item.appendChild(no('span', 'grafico__legenda-nome', s.nome));
         item.appendChild(no('span', 'grafico__legenda-valor', BRL.format(soma(s.valores))));
         legenda.appendChild(item);

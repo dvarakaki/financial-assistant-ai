@@ -65,6 +65,7 @@ fastAPI/
 │   ├── perfil.py           # domínio do perfil financeiro (Mongo + Qdrant)
 │   ├── quadro.py           # domínio do quadro do dia (cartões e ponto, Postgres)
 │   ├── lancamentos.py      # limpeza em massa dos lançamentos (resumo, cópia em transactions_removidas, DELETE)
+│   ├── painel.py           # números do painel financeiro (duas consultas; as contas ficam em Python)
 │   ├── prompts.py          # prompts e few-shots de cada agente
 │   ├── schemas.py          # contratos Pydantic da API
 │   ├── infra/              # clientes de storage externo, reaproveitados por várias tools
@@ -76,8 +77,8 @@ fastAPI/
 ├── scripts/
 │   └── ingest_faq.py       # roda uma vez (ou quando o PDF mudar): python -m scripts.ingest_faq
 ├── frontend/                # HTML/CSS/JS puro, sem build step
-│   ├── index.html           # conversa · quadro.html · conta.html (Configurações → perfil.html, monitor.html) · login.html
-│   └── assets/              # css/ (base.css = sistema de design + uma folha por tela), js/ (ui.js = menu, tema, ícones)
+│   ├── index.html           # conversa · quadro.html · painel.html · conta.html (Configurações → perfil.html, monitor.html) · login.html
+│   └── assets/              # css/ (base.css = sistema de design, graficos.css = gráficos, uma folha por tela), js/ (ui.js = menu, tema, ícones)
 ├── data/                    # PDF usado pela tool de FAQ
 ├── docs/
 │   └── roteiros/            # HTML das aulas/etapas — material de estudo, não roda no servidor
@@ -142,6 +143,7 @@ O chat abre em `http://127.0.0.1:8000/`, e a documentação interativa (Swagger)
 | `PATCH` / `DELETE` | `/quadro/cartoes/{id}` | Edita só os campos enviados / exclui o cartão |
 | `POST` | `/quadro/cartoes/{id}/mover` | Muda a coluna e a ordem (`coluna`, `ordem` com os ids da coluna de destino, `dia_vista`) |
 | `PUT` / `DELETE` | `/quadro/ponto/{dia}` | Bate o ponto (`entrada` em `HH:MM`, ou `null` para a hora atual) / apaga o ponto do dia |
+| `GET` | `/financeiro/painel?mes=AAAA-MM` | Painel do mês (padrão: o atual): gastos, entradas, saldo, variação contra o mesmo trecho do mês anterior, projeção, categorias, maiores gastos, gráficos por dia e dos últimos 6 meses e o saldo de todo o histórico |
 | `GET` | `/financeiro/lancamentos/resumo` | Quantos lançamentos existem, totais de entradas e saídas, primeiro e último dia e o maior `id` (usado pela tela Configurações antes de apagar) |
 | `POST` | `/financeiro/lancamentos/limpar` | Apaga todos os lançamentos. Exige `{"confirmacao": "APAGAR"}`; com `ate_id`, apaga só até esse id (o que estava no resumo mostrado). As linhas vão antes para `transactions_removidas` |
 | `GET` | `/health` | Status da API e checagem de variáveis de ambiente obrigatórias |

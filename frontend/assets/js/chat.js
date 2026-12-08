@@ -613,5 +613,19 @@
     iniciarNovaSessao();
   }
 
+  // O painel financeiro manda uma pergunta pronta ("quanto gastei com comida
+  // em dezembro?") pelo sessionStorage, para ela não aparecer na barra de
+  // endereço. Ela chega escrita no campo; quem envia é a pessoa.
+  let perguntaPronta = '';
+  try {
+    perguntaPronta = (sessionStorage.getItem('assessoria_pergunta') || '').trim().slice(0, 500);
+    sessionStorage.removeItem('assessoria_pergunta');
+  } catch { /* sem sessionStorage, o campo começa vazio */ }
+  if (perguntaPronta) {
+    inputPergunta.value = perguntaPronta;
+    ajustarAltura();
+    atualizarBotaoEnviar();
+  }
+
   inputPergunta.focus();
 })();
