@@ -8,6 +8,7 @@
   <meta name="theme-color" content="#0B0E13" media="(prefers-color-scheme: dark)" />
   <title>Entrar · AssessorIA</title>
   <script>try{var t=localStorage.getItem("assessoria_tema");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t}catch(e){}</script>
+  <script>/* a barra de endereço mostra só o domínio; o arquivo real e a busca ficam no history.state (ver ui.js) */(function(){try{var c=location.pathname,s=history.state;if(c==="/"){if(s&&s.arquivo&&s.arquivo!=="/"&&s.arquivo!=="/index.html"){document.documentElement.style.visibility="hidden";location.replace(s.arquivo+(s.busca||""))}return}history.replaceState({arquivo:c,busca:location.search},"","/"+location.hash)}catch(e){}})();</script>
   <link rel="icon" href="favicon.ico?v=2" sizes="32x32" />
   <link rel="icon" href="assets/favicon.svg?v=2" type="image/svg+xml" />
   <link rel="apple-touch-icon" href="assets/apple-touch-icon.png?v=2" />
@@ -156,7 +157,7 @@
     </main>
   </div>
 
-  <script src="assets/js/ui.js"></script>
+  <script src="assets/js/ui.js?v=4"></script>
   <script src="assets/js/login.js"></script>
 </body>
 </html>

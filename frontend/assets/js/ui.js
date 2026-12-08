@@ -64,6 +64,7 @@
     'chevron-right': '<path d="m9 18 6-6-6-6"/>',
     'map-pin': '<path d="M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0"/><circle cx="12" cy="10" r="3"/>',
     history: '<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/>',
+    settings: '<path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/>',
     'text-lines': '<path d="M17 6.1H3"/><path d="M21 12.1H3"/><path d="M15.1 18H3"/>',
   };
 
@@ -166,9 +167,10 @@
   const NAV = [
     { id: 'chat', href: 'index.html', icone: 'message', rotulo: 'Conversa' },
     { id: 'quadro', href: 'quadro.html', icone: 'kanban', rotulo: 'Quadro do dia' },
-    { id: 'perfil', href: 'perfil.html', icone: 'user-circle', rotulo: 'Perfil financeiro' },
-    { id: 'monitor', href: 'monitor.html', icone: 'activity', rotulo: 'Monitoramento' },
   ];
+  // Perfil financeiro e Monitoramento não ficam no menu: abrem a partir das
+  // Configurações (o cartão do usuário, no rodapé do menu).
+  const PAGINAS_DA_CONTA = ['conta', 'perfil', 'monitor'];
 
   function montarSidebar() {
     const aside = document.getElementById('sidebar');
@@ -217,16 +219,15 @@
           </button>
         </div>
 
-        <div class="user">
+        <a class="user" href="conta.html" title="Configurações"${PAGINAS_DA_CONTA.includes(pagina) ? ' aria-current="page"' : ''}>
           <span class="avatar" id="user-avatar" aria-hidden="true">—</span>
           <span class="user__meta">
             <span class="user__name" id="user-nome">Carregando…</span>
             <span class="user__sub" id="user-sub">&nbsp;</span>
           </span>
-          <button class="icon-btn icon-btn--sm" type="button" data-logout aria-label="Sair" title="Sair" hidden>
-            <span data-icon="log-out"></span>
-          </button>
-        </div>
+          <span class="user__engrenagem" data-icon="settings" aria-hidden="true"></span>
+          <span class="sr-only">— abrir configurações</span>
+        </a>
       </div>`;
   }
 
@@ -314,7 +315,6 @@
     const sessao = await lerSessao();
     const sub = document.getElementById('user-sub');
     const avatar = document.getElementById('user-avatar');
-    const sair = document.querySelector('[data-logout]');
 
     if (sessao?.autenticado && sessao.usuario) {
       nome.textContent = sessao.usuario;
@@ -325,7 +325,10 @@
       sub.textContent = sessao ? 'Sem login nesta rede' : 'Servidor indisponível';
       avatar.innerHTML = icon('user');
     }
-    if (sair) sair.hidden = !(sessao?.protegido && sessao?.autenticado);
+    document.querySelectorAll('[data-logout]').forEach((botao) => {
+      botao.hidden = !(sessao?.protegido && sessao?.autenticado);
+    });
+    document.dispatchEvent(new CustomEvent('ui:sessao', { detail: sessao }));
   }
 
   async function sair() {
@@ -333,9 +336,30 @@
     window.location.href = 'login.html';
   }
 
+  /* ------------------------------------------------ endereço mascarado */
+  // A barra de endereço mostra só o domínio: um script no <head> de cada
+  // página troca "/quadro.html?dia=..." por "/" e guarda o arquivo e a busca
+  // no history.state, que sobrevive ao recarregar e ao voltar. Os parâmetros
+  // da página são lidos e gravados aqui, nunca em location.search.
+  function parametros() {
+    const busca = window.history.state?.busca ?? window.location.search;
+    return new URLSearchParams(busca);
+  }
+
+  function gravarParametros(params) {
+    const texto = params.toString();
+    const estado = { ...(window.history.state || {}), busca: texto ? `?${texto}` : '' };
+    estado.arquivo ??= window.location.pathname;
+    window.history.replaceState(estado, '', '/');
+  }
+
+  function caminhoReal() {
+    const estado = window.history.state;
+    return (estado?.arquivo || window.location.pathname) + (estado?.busca ?? window.location.search);
+  }
+
   function irParaLogin() {
-    const volta = window.location.pathname + window.location.search;
-    window.location.href = 'login.html?next=' + encodeURIComponent(volta);
+    window.location.href = 'login.html?next=' + encodeURIComponent(caminhoReal());
   }
 
   // fetch com o endereço da API e o tratamento de sessão vencida.
@@ -705,6 +729,9 @@
     corDoTema,
     lerSessao,
     irParaLogin,
+    parametros,
+    gravarParametros,
+    iniciais,
     animar,
     aoTerminar,
     reduzirMovimento,

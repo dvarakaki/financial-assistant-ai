@@ -186,4 +186,16 @@
   .kpi { padding: 14px; }
   .kpi__value { font-size: var(--fs-lg); }
   .slo { padding: 14px 16px; }
+
+  /* cabeçalho apertado (menu, voltar, título, atualizar): o selo vira só o ponto
+     colorido; o texto continua para leitor de tela e no aviso da página */
+  #ponto { width: 26px; padding: 0; justify-content: center; }
+  #atualizado {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+  }
 }

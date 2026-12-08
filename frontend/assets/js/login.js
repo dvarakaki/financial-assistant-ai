@@ -29,7 +29,8 @@
   // Para onde voltar depois de entrar. Só caminhos deste site: nada de
   // "//outro-site" ou "https://..." (evita redirecionamento aberto).
   function destino() {
-    const next = new URLSearchParams(window.location.search).get('next') || '';
+    // a busca original ("?next=...") fica no histórico: a barra de endereço mostra só o domínio
+    const next = new URLSearchParams(window.history.state?.busca ?? window.location.search).get('next') || '';
     const seguro = next.startsWith('/') && !next.startsWith('//') && !next.startsWith('/\\');
     return seguro && !next.startsWith('/login.html') ? next : 'index.html';
   }

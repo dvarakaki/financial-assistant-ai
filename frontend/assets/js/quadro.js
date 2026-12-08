@@ -8,7 +8,7 @@
 (function () {
   'use strict';
 
-  const { api, icon, escapar, pintarIcones, toast, animar, aoTerminar, reduzirMovimento } = window.UI;
+  const { api, icon, escapar, pintarIcones, toast, animar, aoTerminar, reduzirMovimento, parametros, gravarParametros } = window.UI;
 
   const COLUNAS = ['a_fazer', 'fazendo', 'aguardando', 'feito'];
   const NOMES = { a_fazer: 'A fazer', fazendo: 'Fazendo', aguardando: 'Aguardando', feito: 'Feito' };
@@ -130,11 +130,13 @@
     sincronizar({ recriar: outroDia });
   }
 
+  // O dia fica guardado no histórico (a barra de endereço mostra só o domínio):
+  // recarregar ou voltar reabre o mesmo dia.
   function atualizarUrl() {
-    const url = new URL(window.location.href);
-    if (estado.data === estado.hoje) url.searchParams.delete('dia');
-    else url.searchParams.set('dia', estado.data);
-    history.replaceState(null, '', url);
+    const params = parametros();
+    if (estado.data === estado.hoje) params.delete('dia');
+    else params.set('dia', estado.data);
+    gravarParametros(params);
   }
 
   /* ------------------------------------------------ topo: dia, andamento */
@@ -368,45 +370,66 @@
   function contar() {
     for (const coluna of COLUNAS) {
       const total = ordenados(coluna).length;
+      const conta = $('[data-conta-aba]', abaEl(coluna));
+      const antes = Number(conta.textContent);
       $('[data-conta]', colunaEl(coluna)).textContent = total;
-      $('[data-conta-aba]', abaEl(coluna)).textContent = total;
+      conta.textContent = total;
       abaEl(coluna).setAttribute('aria-label', `${NOMES[coluna]}: ${total} ${total === 1 ? 'cartão' : 'cartões'}`);
+      // no celular, a aba que ganhou um cartão (sem estar à vista) dá um toque
+      if (estado.carregado && total > antes && coluna !== colunaAtiva && celular.matches && !reduzirMovimento()) {
+        abaEl(coluna).animate(
+          [{ transform: 'scale(1)' }, { transform: 'scale(1.08)' }, { transform: 'scale(1)' }],
+          { duration: 360, easing: CURVA },
+        );
+      }
     }
   }
 
   /* ------------------------------------------------ abas (celular) */
-  // No celular as colunas ficam lado a lado e só uma cabe na tela. As abas
-  // levam até cada coluna e acompanham a que está à vista.
-  function irParaColuna(coluna, { suave = true } = {}) {
-    const alvo = colunaEl(coluna).getBoundingClientRect().left - board.getBoundingClientRect().left;
-    const recuo = parseFloat(getComputedStyle(board).scrollPaddingInlineStart) || 0;
-    board.scrollTo({ left: board.scrollLeft + alvo - recuo, behavior: suave && !reduzirMovimento() ? 'smooth' : 'auto' });
-  }
+  // No celular aparece uma coluna por vez, na largura toda. As abas trocam a
+  // coluna (e mostram quantos cartões há em cada uma); deslizar o dedo para o
+  // lado sobre o quadro também troca.
+  const celular = window.matchMedia('(max-width: 720px)');
+  let colunaAtiva = COLUNAS.includes(sessionStorage.getItem('quadro:coluna')) ? sessionStorage.getItem('quadro:coluna') : 'a_fazer';
 
-  function colunaAVista() {
-    const esquerda = board.getBoundingClientRect().left;
-    let melhor = COLUNAS[0];
-    let menor = Infinity;
+  function mostrarColuna(coluna, { animar: comAnimacao = true } = {}) {
+    if (!COLUNAS.includes(coluna)) return;
+    const anterior = colunaAtiva;
+    colunaAtiva = coluna;
+    sessionStorage.setItem('quadro:coluna', coluna);
     for (const c of COLUNAS) {
-      const distancia = Math.abs(colunaEl(c).getBoundingClientRect().left - esquerda);
-      if (distancia < menor) { menor = distancia; melhor = c; }
+      abaEl(c).setAttribute('aria-current', String(c === coluna));
+      colunaEl(c).classList.toggle('is-ativa', c === coluna);
     }
-    return melhor;
+    if (!comAnimacao || anterior === coluna || !celular.matches || reduzirMovimento()) return;
+    const lado = COLUNAS.indexOf(coluna) > COLUNAS.indexOf(anterior) ? 1 : -1;
+    colunaEl(coluna).animate(
+      [{ transform: `translateX(${lado * 28}px)`, opacity: 0 }, { transform: 'none', opacity: 1 }],
+      { duration: 220, easing: CURVA },
+    );
   }
-
-  let quadroRolando = 0;
-  function marcarAba() {
-    quadroRolando = 0;
-    const atual = colunaAVista();
-    for (const c of COLUNAS) abaEl(c).setAttribute('aria-current', String(c === atual));
-  }
-  board.addEventListener('scroll', () => { quadroRolando ||= requestAnimationFrame(marcarAba); }, { passive: true });
-  window.addEventListener('resize', () => { quadroRolando ||= requestAnimationFrame(marcarAba); });
 
   abas.addEventListener('click', (evento) => {
     const aba = evento.target.closest('[data-aba]');
-    if (aba) irParaColuna(aba.dataset.aba);
+    if (aba) mostrarColuna(aba.dataset.aba);
   });
+
+  // Deslizar de lado: um gesto rápido e mais horizontal que vertical troca de coluna.
+  let deslize = null;
+  board.addEventListener('pointerdown', (evento) => {
+    if (!celular.matches || evento.pointerType === 'mouse') return;
+    deslize = { id: evento.pointerId, x0: evento.clientX, y0: evento.clientY, feito: false };
+  });
+  window.addEventListener('pointermove', (evento) => {
+    if (!deslize || deslize.feito || arrasto || evento.pointerId !== deslize.id) return;
+    const dx = evento.clientX - deslize.x0;
+    const dy = evento.clientY - deslize.y0;
+    if (Math.abs(dx) < 56 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
+    deslize.feito = true;
+    cancelarPressao();
+    mostrarColuna(COLUNAS[COLUNAS.indexOf(colunaAtiva) + (dx < 0 ? 1 : -1)]);
+  });
+  ['pointerup', 'pointercancel'].forEach((tipo) => window.addEventListener(tipo, () => { deslize = null; }));
 
   // FLIP: os cartões que mudaram de lugar deslizam da posição antiga até a nova.
   function comFlip(mudar) {
@@ -593,6 +616,7 @@
       if (!destino) return;
       evento.preventDefault();
       mover(id, destino, [...idsDaLista(destino), id]);
+      if (celular.matches) mostrarColuna(destino);
       el.focus({ preventScroll: false });
       anunciar(`Movido para ${NOMES[destino]}.`);
     } else if (evento.key === 'ArrowUp' || evento.key === 'ArrowDown') {
@@ -741,6 +765,7 @@
     let menor = Infinity;
     for (const c of COLUNAS) {
       const r = colunaEl(c).getBoundingClientRect();
+      if (!r.width) continue; // escondida (celular: só a coluna da aba aparece)
       const distancia = x < r.left ? r.left - x : x > r.right ? x - r.right : 0;
       if (distancia < menor) { menor = distancia; melhor = colunaEl(c); }
     }
@@ -759,7 +784,7 @@
       // leva o quadro até a coluna da aba uma vez só, e põe o cartão no topo dela
       if (arrasto.aba !== sobAba.dataset.aba) {
         arrasto.aba = sobAba.dataset.aba;
-        irParaColuna(arrasto.aba);
+        mostrarColuna(arrasto.aba);
       }
       if (el.parentElement !== lista || el !== lista.firstElementChild) comFlip(() => lista.insertBefore(el, lista.firstElementChild));
       return;
@@ -1016,7 +1041,7 @@
 
   /* ------------------------------------------------ navegação entre dias */
   function diaDaUrl() {
-    const dia = new URLSearchParams(window.location.search).get('dia');
+    const dia = parametros().get('dia');
     return ehDataValida(dia) ? dia : null;
   }
 
@@ -1058,6 +1083,6 @@
   esqueletos();
   desenharPes();
   pintarIcones();
-  marcarAba();
+  mostrarColuna(colunaAtiva, { animar: false });
   carregar(diaDaUrl());
 })();

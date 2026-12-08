@@ -609,7 +609,7 @@
 
   // "Nova conversa" clicado em outra tela chega aqui como #nova.
   if (window.location.hash === '#nova') {
-    history.replaceState(null, '', window.location.pathname + window.location.search);
+    history.replaceState(history.state, '', window.location.pathname + window.location.search);
     iniciarNovaSessao();
   }
 

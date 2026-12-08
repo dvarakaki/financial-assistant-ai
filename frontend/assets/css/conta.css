@@ -1,0 +1,114 @@
+/* =========================================================
+   AssessorIA — Configurações
+   Conta, aparência e as telas que saíram do menu lateral
+   (Perfil financeiro e Monitoramento).
+   ========================================================= */
+.page:focus { outline: none; }
+
+.conta { display: flex; flex-direction: column; gap: 28px; }
+
+/* ---- quem está usando ---- */
+.conta__perfil {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 20px 22px;
+}
+.conta__avatar {
+  width: 56px;
+  height: 56px;
+  font-size: var(--fs-md);
+  --icon: 24px;
+}
+.conta__quem { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.conta__linha { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 10px; }
+.conta__nome {
+  font-size: var(--fs-lg);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.conta__sub { font-size: var(--fs-sm); color: var(--text-2); line-height: 1.45; }
+.conta__sair { flex-shrink: 0; }
+
+/* ---- grupos ---- */
+.conta__grupo { display: flex; flex-direction: column; gap: 10px; }
+.conta__rotulo {
+  padding: 0 4px;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-3);
+}
+.conta__caixa { overflow: hidden; }
+
+.conta__opcao {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 16px 18px;
+}
+.conta__texto { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.conta__titulo { font-size: var(--fs-sm); font-weight: 600; color: var(--text); }
+.conta__desc { font-size: 0.8125rem; color: var(--text-2); line-height: 1.45; }
+.conta__tema { width: 260px; flex-shrink: 0; }
+
+/* ---- lista de telas ---- */
+.conta__lista { display: flex; flex-direction: column; }
+.conta__item {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 64px;
+  padding: 14px 16px 14px 18px;
+  color: inherit;
+  text-decoration: none;
+  transition: background-color var(--dur-fast) var(--ease);
+}
+.conta__item + .conta__item { border-top: 1px solid var(--border); }
+.conta__item:hover { background: var(--surface-2); }
+.conta__item:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; border-radius: var(--r-lg); }
+.conta__icone {
+  width: 38px;
+  height: 38px;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  border-radius: var(--r-md);
+  background: var(--brand-soft);
+  color: var(--brand-text);
+  --icon: 18px;
+}
+.conta__icone--neutro { background: var(--surface-3); color: var(--text-2); }
+.conta__seta {
+  color: var(--text-3);
+  --icon: 18px;
+  transition: transform var(--dur) var(--ease-out), color var(--dur-fast) var(--ease);
+}
+.conta__item:hover .conta__seta { color: var(--text); transform: translateX(3px); }
+
+.conta__rodape {
+  padding: 0 4px;
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+  line-height: 1.8;
+}
+
+/* ---- responsivo ---- */
+@media (max-width: 640px) {
+  .conta { gap: 24px; }
+  .conta__perfil { flex-wrap: wrap; padding: 18px; gap: 14px; }
+  .conta__avatar { width: 48px; height: 48px; }
+  .conta__sair { width: 100%; justify-content: center; }
+  .conta__opcao { flex-direction: column; align-items: stretch; gap: 12px; }
+  .conta__tema { width: 100%; }
+  .conta__item { padding-inline: 14px 12px; }
+  .conta__rodape { display: none; } /* atalhos de teclado não servem no celular */
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .conta__item:hover .conta__seta { transform: none; }
+}
