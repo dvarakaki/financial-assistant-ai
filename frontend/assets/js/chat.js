@@ -130,12 +130,18 @@
     let html = '';
     let paragrafo = [];
     let listaAberta = null;
+    let itemAberto = null;   // linhas do item de lista atual
 
     const fecharParagrafo = () => {
       if (paragrafo.length) html += `<p>${paragrafo.map(formatarInline).join('<br>')}</p>`;
       paragrafo = [];
     };
+    const fecharItem = () => {
+      if (itemAberto) html += `<li>${itemAberto.map(formatarInline).join('<br>')}</li>`;
+      itemAberto = null;
+    };
     const fecharLista = () => {
+      fecharItem();
       if (listaAberta) html += `</${listaAberta}>`;
       listaAberta = null;
     };
@@ -146,13 +152,14 @@
 
       if (item) {
         fecharParagrafo();
+        fecharItem();
         const tipo = item[1] ? 'ol' : 'ul';
         if (listaAberta !== tipo) {
           fecharLista();
           html += tipo === 'ol' ? `<ol start="${Number(item[1])}">` : '<ul>';
           listaAberta = tipo;
         }
-        html += `<li>${formatarInline(item[2])}</li>`;
+        itemAberto = [item[2]];
       } else if (titulo) {
         fecharParagrafo();
         fecharLista();
@@ -160,8 +167,12 @@
       } else if (!linha.trim()) {
         fecharParagrafo();
         fecharLista();
+      } else if (itemAberto) {
+        // Linha logo abaixo de um item, sem linha em branco, continua o item
+        // (como no Markdown). O assessor escreve assim: "- *Recomendação*:"
+        // e, na linha de baixo, a recomendação em si.
+        itemAberto.push(linha.trim());
       } else {
-        fecharLista();
         paragrafo.push(linha);
       }
     }

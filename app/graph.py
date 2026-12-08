@@ -10,7 +10,7 @@ from app.llms import llm_especialista, llm_rapido
 # app/routes/sessions.py. Este módulo cuida de UM turno; abrir e fechar a
 # conversa é evento de outra natureza, disparado pelo usuário — não por uma
 # pergunta.
-from app.memory import salvar_mensagem
+from app.memory import mensagens_recentes, salvar_mensagem
 from app.observabilidade import abrir_turno, fechar_turno, no_atual
 from app.prompts import (
     AGENDA_PROMPT_COMPLETO,
@@ -75,10 +75,31 @@ def _texto(resposta) -> str:
     return re.sub(r"<think>.*?</think>\s*", "", texto, flags=re.DOTALL).strip()
 
 
-def _identificar_rota(pergunta: str, config: dict) -> tuple[str, str, list]:
+def _mensagens(historico: list[dict], pergunta: str) -> list[dict]:
+    """O que cada agente recebe: as últimas trocas desta conversa e a pergunta."""
+    return [*historico, {"role": "user", "content": pergunta}]
+
+
+def _pergunta_para_o_juiz(historico: list[dict], pergunta: str) -> str:
+    """Para o juiz, o que o usuário disse antes nesta conversa também conta
+    como fala dele. Sem isso, "alimentação" (resposta a "qual categoria?")
+    viraria um lançamento sem apoio. Falas anteriores do assessor não entram:
+    elas não são evidência."""
+    anteriores = [m["content"] for m in historico if m["role"] == "user"]
+    if not anteriores:
+        return pergunta
+    linhas = "\n".join(f"- {texto}" for texto in anteriores)
+    return (
+        "Mensagens anteriores do usuário nesta conversa:\n"
+        f"{linhas}\n\n"
+        f"Mensagem atual: {pergunta}"
+    )
+
+
+def _identificar_rota(pergunta: str, config: dict, historico: list[dict]) -> tuple[str, str, list]:
     with no_atual("roteador"):
         resultado = router_agent.invoke(
-            {"messages": [{"role": "user", "content": pergunta}]},
+            {"messages": _mensagens(historico, pergunta)},
             config=config,
         )
     mensagens = resultado["messages"]
@@ -91,25 +112,25 @@ def _identificar_rota(pergunta: str, config: dict) -> tuple[str, str, list]:
     return "direta", resposta, mensagens
 
 
-def _responder(rota: str, pergunta: str, config: dict) -> tuple[str, list]:
+def _responder(rota: str, pergunta: str, config: dict, historico: list[dict]) -> tuple[str, list]:
     if rota == "financeiro":
         with no_atual("financeiro"):
             resultado = financeiro_agent.invoke(
-                {"messages": [{"role": "user", "content": pergunta}]}, config=config
+                {"messages": _mensagens(historico, pergunta)}, config=config
             )
         resposta = _texto(resultado["messages"][-1])
         mensagens = resultado["messages"]
     elif rota == "faq":
         with no_atual("faq"):
             resultado = faq_agent.invoke({
-                "messages": [{"role": "user", "content": pergunta}]
+                "messages": _mensagens(historico, pergunta)
             })
         resposta = _texto(resultado["messages"][-1])
         mensagens = resultado["messages"]
     else:
         with no_atual("agenda"):
             resultado = agenda_agent.invoke(
-                {"messages": [{"role": "user", "content": pergunta}]}, config=config
+                {"messages": _mensagens(historico, pergunta)}, config=config
             )
         resposta = _texto(resultado["messages"][-1])
         mensagens = resultado["messages"]
@@ -149,18 +170,33 @@ def executar_fluxo_assessor(
         config = {"configurable": {
             "thread_id": session_id, "user_id": user_id, "transacao": transacao,
         }}
-        rota, resposta_direta, msgs_roteador = _identificar_rota(pergunta_usuario, config)
+        # Memória de curto prazo: as últimas trocas desta conversa vão junto
+        # da pergunta para o roteador e o especialista. É o que dá sentido a
+        # "confirmo" ou "alimentação" respondendo a uma pergunta do assessor
+        # (o prompt do roteador já conta com esse histórico). Se a leitura
+        # falhar, o turno segue sem ele.
+        try:
+            historico = mensagens_recentes(session_id)
+        except Exception as exc:
+            print(f"[memoria] historico da sessao indisponivel: {type(exc).__name__}: {exc}")
+            historico = []
+
+        rota, resposta_direta, msgs_roteador = _identificar_rota(pergunta_usuario, config, historico)
         if rota == "direta":
             resposta, msgs_especialista = resposta_direta, []
         else:
-            resposta, msgs_especialista = _responder(rota, pergunta_usuario, config)
+            resposta, msgs_especialista = _responder(rota, pergunta_usuario, config, historico)
 
         resposta = guardrail_saida(resposta, mapa_pii)["conteudo"]
 
         # O juiz fala por último, inclusive no FAQ: a evidência é o que as
         # tools devolveram neste turno (roteador + especialista).
         with no_atual("juiz"):
-            resposta = julgar(pergunta_usuario, resposta, [*msgs_roteador, *msgs_especialista])
+            resposta = julgar(
+                _pergunta_para_o_juiz(historico, pergunta_usuario),
+                resposta,
+                [*msgs_roteador, *msgs_especialista],
+            )
 
         # A fronteira da etapa 8: a escrita só permanece se o juiz aprovou.
         # julgar() devolve a resposta original ou FRASE_SEGURA — esta cobre
