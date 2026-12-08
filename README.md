@@ -10,6 +10,7 @@ Assessor virtual de finanças pessoais e agenda, construído com FastAPI e um si
 
 - **Financeiro**: registra, consulta, atualiza e resume transações (receitas/despesas) num Postgres real.
 - **Agenda**: interpreta pedidos de compromissos e eventos (hoje sem persistência própria — ver [Limitações](#limitações-conhecidas)).
+- **Configurações**: o cartão do usuário, no rodapé do menu, abre a conta, o tema e as telas de Perfil financeiro e Monitoramento (que saíram do menu principal). A barra de endereço mostra só o domínio em todas as telas; a página e os parâmetros ficam no histórico do navegador, então recarregar e voltar continuam funcionando.
 - **Quadro do dia**: um kanban no estilo da lousa (A fazer · Fazendo · Aguardando · Feito), com o ponto do dia e os compromissos da agenda. Funciona no computador, tablet e celular, e o assessor lê e mexe nele pela conversa ("o que eu tenho pra hoje?", "bata meu ponto", "terminei o teste em QA").
 - **FAQ**: responde sobre as regras do próprio AssessorIA a partir de um PDF, via RAG (FAISS + embeddings do Gemini).
 - **Memória de longo prazo**: cada sessão de conversa vira um resumo ao ser encerrada; sessões futuras conseguem recuperar esse resumo por meio de uma tool dedicada.
@@ -74,7 +75,7 @@ fastAPI/
 ├── scripts/
 │   └── ingest_faq.py       # roda uma vez (ou quando o PDF mudar): python -m scripts.ingest_faq
 ├── frontend/                # HTML/CSS/JS puro, sem build step
-│   ├── index.html           # conversa · quadro.html · perfil.html · monitor.html · login.html
+│   ├── index.html           # conversa · quadro.html · conta.html (Configurações → perfil.html, monitor.html) · login.html
 │   └── assets/              # css/ (base.css = sistema de design + uma folha por tela), js/ (ui.js = menu, tema, ícones)
 ├── data/                    # PDF usado pela tool de FAQ
 ├── docs/

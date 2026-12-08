@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#F6F7F9" media="(prefers-color-scheme: light)" />
+  <meta name="theme-color" content="#0B0E13" media="(prefers-color-scheme: dark)" />
+  <title>Configurações · AssessorIA</title>
+  <script>try{var t=localStorage.getItem("assessoria_tema");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t;if(localStorage.getItem("assessoria_sidebar")==="oculta")document.documentElement.dataset.sidebar="oculta"}catch(e){}</script>
+  <script>/* a barra de endereço mostra só o domínio; o arquivo real e a busca ficam no history.state (ver ui.js) */(function(){try{var c=location.pathname,s=history.state;if(c==="/"){if(s&&s.arquivo&&s.arquivo!=="/"&&s.arquivo!=="/index.html"){document.documentElement.style.visibility="hidden";location.replace(s.arquivo+(s.busca||""))}return}history.replaceState({arquivo:c,busca:location.search},"","/"+location.hash)}catch(e){}})();</script>
+  <link rel="icon" href="favicon.ico?v=2" sizes="32x32" />
+  <link rel="icon" href="assets/favicon.svg?v=2" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="assets/apple-touch-icon.png?v=2" />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="assets/css/base.css" />
+  <link rel="stylesheet" href="assets/css/conta.css" />
+</head>
+<body data-page="conta">
+  <a class="skip-link" href="#conteudo">Pular para o conteúdo</a>
+
+  <div class="app">
+    <aside class="sidebar" id="sidebar" aria-label="Menu lateral"></aside>
+    <div class="scrim" data-close-drawer></div>
+
+    <div class="main">
+      <header class="page-header">
+        <button class="icon-btn page-header__menu" type="button" data-open-drawer aria-label="Abrir menu lateral" title="Abrir menu lateral (Ctrl+\)" aria-controls="sidebar" aria-expanded="false">
+          <span class="only-mobile" data-icon="menu"></span>
+          <span class="only-desktop" data-icon="panel-left"></span>
+        </button>
+        <div class="page-header__titles">
+          <h1 class="page-header__title">Configurações</h1>
+        </div>
+      </header>
+
+      <main class="page" id="conteudo" tabindex="-1">
+        <div class="page__inner page__inner--narrow conta stagger">
+
+          <!-- quem está usando -->
+          <section class="card conta__perfil" aria-labelledby="conta-nome">
+            <span class="avatar conta__avatar" id="conta-avatar" aria-hidden="true">—</span>
+            <div class="conta__quem">
+              <div class="conta__linha">
+                <h2 class="conta__nome" id="conta-nome">Carregando…</h2>
+                <span class="badge" id="conta-selo" hidden></span>
+              </div>
+              <p class="conta__sub" id="conta-sub">&nbsp;</p>
+            </div>
+            <button class="btn btn--secondary btn--sm conta__sair" type="button" data-logout hidden>
+              <span data-icon="log-out"></span>Sair
+            </button>
+          </section>
+
+          <!-- aparência -->
+          <section class="conta__grupo" aria-labelledby="titulo-aparencia">
+            <h2 class="conta__rotulo" id="titulo-aparencia">Aparência</h2>
+            <div class="card conta__caixa">
+              <div class="conta__opcao">
+                <div class="conta__texto">
+                  <span class="conta__titulo" id="rotulo-tema">Tema</span>
+                  <span class="conta__desc">Seguir o sistema ou ficar sempre claro ou escuro.</span>
+                </div>
+                <div class="segmented conta__tema" role="group" aria-labelledby="rotulo-tema">
+                  <button type="button" data-theme-choice="system" aria-pressed="false" title="Seguir o sistema">
+                    <span data-icon="monitor"></span>Auto
+                  </button>
+                  <button type="button" data-theme-choice="light" aria-pressed="false" title="Tema claro">
+                    <span data-icon="sun"></span>Claro
+                  </button>
+                  <button type="button" data-theme-choice="dark" aria-pressed="false" title="Tema escuro">
+                    <span data-icon="moon"></span>Escuro
+                  </button>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- o que saiu do menu: fica aqui, um clique mais fundo -->
+          <section class="conta__grupo" aria-labelledby="titulo-assessor">
+            <h2 class="conta__rotulo" id="titulo-assessor">Seu assessor</h2>
+            <nav class="card conta__caixa conta__lista" aria-labelledby="titulo-assessor">
+              <a class="conta__item" href="perfil.html">
+                <span class="conta__icone" data-icon="user-circle"></span>
+                <span class="conta__texto">
+                  <span class="conta__titulo">Perfil financeiro</span>
+                  <span class="conta__desc">Renda, gastos fixos, horizonte e perfil de investidor que o assessor usa para aconselhar.</span>
+                </span>
+                <span class="conta__seta" data-icon="chevron-right" aria-hidden="true"></span>
+              </a>
+              <a class="conta__item" href="monitor.html">
+                <span class="conta__icone conta__icone--neutro" data-icon="activity"></span>
+                <span class="conta__texto">
+                  <span class="conta__titulo">Monitoramento</span>
+                  <span class="conta__desc">Latência, erros e custo das respostas do assessor neste servidor.</span>
+                </span>
+                <span class="conta__seta" data-icon="chevron-right" aria-hidden="true"></span>
+              </a>
+            </nav>
+          </section>
+
+          <p class="conta__rodape">
+            Atalhos: <kbd class="kbd">Ctrl</kbd> + <kbd class="kbd">\</kbd> mostra ou esconde o menu ·
+            no quadro, <kbd class="kbd">N</kbd> cria um cartão
+          </p>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <script src="assets/js/ui.js?v=4"></script>
+  <script src="assets/js/conta.js"></script>
+</body>
+</html>

@@ -551,16 +551,17 @@ body.is-arrastando .cartao:hover { border-color: var(--border); box-shadow: var(
   .agenda__lista { flex-wrap: nowrap; overflow-x: auto; max-width: 100%; padding-bottom: 2px; scrollbar-width: none; }
   .compromisso { white-space: nowrap; }
 
-  /* as colunas deslizam de lado, uma por vez, encostando nas bordas */
+  /* uma coluna por vez, na largura toda: as abas (ou deslizar o dedo) trocam */
   .board {
-    grid-auto-columns: 84%;
-    gap: 10px;
-    margin-inline: -16px;
-    padding-inline: 16px;
-    scroll-padding-inline: 16px;
-    scroll-snap-type: x mandatory;
+    display: block;
+    overflow: visible;
+    padding: 0;
+    touch-action: pan-y;
   }
-  .coluna { min-height: 280px; }
+  .coluna { display: none; min-height: 300px; }
+  .coluna.is-ativa,
+  .board:not(:has(.is-ativa)) .coluna:first-child { display: flex; }
+  .coluna__head { display: none; } /* a aba já diz o nome e a contagem */
 
   /* abas: ficam presas logo abaixo do cabeçalho enquanto a página rola */
   .abas {
