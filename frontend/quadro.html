@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#F6F7F9" media="(prefers-color-scheme: light)" />
+  <meta name="theme-color" content="#0B0E13" media="(prefers-color-scheme: dark)" />
+  <title>Quadro do dia · AssessorIA</title>
+  <script>try{var t=localStorage.getItem("assessoria_tema");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t;if(localStorage.getItem("assessoria_sidebar")==="oculta")document.documentElement.dataset.sidebar="oculta"}catch(e){}</script>
+  <link rel="icon" href="favicon.ico?v=2" sizes="32x32" />
+  <link rel="icon" href="assets/favicon.svg?v=2" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="assets/apple-touch-icon.png?v=2" />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="assets/css/base.css" />
+  <link rel="stylesheet" href="assets/css/quadro.css" />
+</head>
+<body data-page="quadro">
+  <a class="skip-link" href="#conteudo">Pular para o quadro</a>
+
+  <div class="app">
+    <aside class="sidebar" id="sidebar" aria-label="Menu lateral"></aside>
+    <div class="scrim" data-close-drawer></div>
+
+    <div class="main">
+      <header class="page-header">
+        <button class="icon-btn page-header__menu" type="button" data-open-drawer aria-label="Abrir menu lateral" title="Abrir menu lateral (Ctrl+\)" aria-controls="sidebar" aria-expanded="false">
+          <span class="only-mobile" data-icon="menu"></span>
+          <span class="only-desktop" data-icon="panel-left"></span>
+        </button>
+        <div class="page-header__titles">
+          <h1 class="page-header__title">Quadro do dia</h1>
+        </div>
+        <div class="page-header__actions">
+          <button class="btn btn--primary btn--sm" type="button" id="novo-cartao" title="Novo cartão (N)">
+            <span data-icon="plus"></span><span>Novo cartão</span>
+          </button>
+        </div>
+      </header>
+
+      <main class="page page--quadro" id="conteudo" tabindex="-1">
+        <div class="quadro">
+
+          <!-- O topo da lousa: o dia, o andamento e o ponto. -->
+          <section class="lousa" aria-label="Dia do quadro">
+            <div class="lousa__dia">
+              <button class="icon-btn" type="button" id="dia-anterior" aria-label="Dia anterior" title="Dia anterior">
+                <span data-icon="chevron-left"></span>
+              </button>
+              <div class="lousa__data">
+                <span class="lousa__rotulo">Dia</span>
+                <button class="lousa__valor num" type="button" id="dia-escolher" aria-label="Escolher o dia" title="Escolher o dia">
+                  <span id="dia-valor">—</span>
+                </button>
+                <input class="lousa__seletor" type="date" id="dia-seletor" tabindex="-1" aria-hidden="true" />
+                <span class="lousa__semana" id="dia-semana">&nbsp;</span>
+              </div>
+              <button class="icon-btn" type="button" id="dia-seguinte" aria-label="Dia seguinte" title="Dia seguinte">
+                <span data-icon="chevron-right"></span>
+              </button>
+              <button class="btn btn--ghost btn--sm" type="button" id="dia-hoje">Hoje</button>
+            </div>
+
+            <div class="lousa__lado">
+              <div class="andamento" id="andamento" aria-live="polite">
+                <div class="andamento__texto">
+                  <span class="andamento__numeros num" id="andamento-numeros">—</span>
+                  <span class="andamento__rotulo" id="andamento-rotulo">feitos</span>
+                </div>
+                <div class="andamento__barra" aria-hidden="true"><span id="andamento-barra"></span></div>
+              </div>
+
+              <div class="ponto" id="ponto"></div>
+            </div>
+          </section>
+
+          <div class="notice notice--danger quadro__aviso" id="aviso" role="alert" hidden>
+            <span data-icon="alert-circle"></span>
+            <span class="quadro__aviso-texto" id="aviso-texto"></span>
+            <button class="btn btn--secondary btn--xs" type="button" id="aviso-tentar">
+              <span data-icon="refresh"></span>Tentar de novo
+            </button>
+          </div>
+
+          <!-- Compromissos que o assessor marcou na agenda (tabela events). -->
+          <section class="agenda" aria-labelledby="agenda-titulo">
+            <h2 class="agenda__titulo" id="agenda-titulo">
+              <span data-icon="calendar"></span>Agenda do dia
+            </h2>
+            <ul class="agenda__lista" id="agenda-lista"></ul>
+          </section>
+
+          <!-- no celular as colunas ficam lado a lado e só uma aparece por vez: estas abas mostram
+               quantos cartões há em cada uma, levam até ela e, durante um arrasto, recebem o cartão -->
+          <nav class="abas" id="abas" aria-label="Ir para a coluna">
+            <button type="button" class="aba" data-aba="a_fazer"><span class="aba__nome">A fazer</span><span class="aba__conta"><span class="aba__dot" aria-hidden="true"></span><span class="num" data-conta-aba>0</span></span></button>
+            <button type="button" class="aba" data-aba="fazendo"><span class="aba__nome">Fazendo</span><span class="aba__conta"><span class="aba__dot" aria-hidden="true"></span><span class="num" data-conta-aba>0</span></span></button>
+            <button type="button" class="aba" data-aba="aguardando"><span class="aba__nome">Aguardando</span><span class="aba__conta"><span class="aba__dot" aria-hidden="true"></span><span class="num" data-conta-aba>0</span></span></button>
+            <button type="button" class="aba" data-aba="feito"><span class="aba__nome">Feito</span><span class="aba__conta"><span class="aba__dot" aria-hidden="true"></span><span class="num" data-conta-aba>0</span></span></button>
+          </nav>
+
+          <div class="board" id="board" aria-label="Colunas do quadro">
+            <section class="coluna" data-coluna="a_fazer" aria-labelledby="titulo-a_fazer">
+              <header class="coluna__head">
+                <span class="coluna__dot" aria-hidden="true"></span>
+                <h2 class="coluna__titulo" id="titulo-a_fazer">A fazer</h2>
+                <span class="coluna__conta num" data-conta>0</span>
+              </header>
+              <ol class="coluna__lista" data-lista data-vazio="Nada por fazer. Escreva o que vem pela frente."></ol>
+              <div class="coluna__pe" data-pe></div>
+            </section>
+
+            <section class="coluna" data-coluna="fazendo" aria-labelledby="titulo-fazendo">
+              <header class="coluna__head">
+                <span class="coluna__dot" aria-hidden="true"></span>
+                <h2 class="coluna__titulo" id="titulo-fazendo">Fazendo</h2>
+                <span class="coluna__conta num" data-conta>0</span>
+              </header>
+              <ol class="coluna__lista" data-lista data-vazio="Arraste para cá o que você começou."></ol>
+              <div class="coluna__pe" data-pe></div>
+            </section>
+
+            <section class="coluna" data-coluna="aguardando" aria-labelledby="titulo-aguardando">
+              <header class="coluna__head">
+                <span class="coluna__dot" aria-hidden="true"></span>
+                <h2 class="coluna__titulo" id="titulo-aguardando">Aguardando</h2>
+                <span class="coluna__conta num" data-conta>0</span>
+              </header>
+              <ol class="coluna__lista" data-lista data-vazio="Depende de alguém? Uma revisão, uma resposta… fica aqui."></ol>
+              <div class="coluna__pe" data-pe></div>
+            </section>
+
+            <section class="coluna" data-coluna="feito" aria-labelledby="titulo-feito">
+              <header class="coluna__head">
+                <span class="coluna__dot" aria-hidden="true"></span>
+                <h2 class="coluna__titulo" id="titulo-feito">Feito</h2>
+                <span class="coluna__conta num" data-conta>0</span>
+              </header>
+              <ol class="coluna__lista" data-lista data-vazio="O que você terminar neste dia aparece aqui."></ol>
+              <div class="coluna__pe" data-pe></div>
+            </section>
+          </div>
+
+          <p class="quadro__dica only-desktop">
+            Arraste os cartões entre as colunas · no teclado: <kbd class="kbd">Alt</kbd> + setas move o cartão em foco ·
+            <kbd class="kbd">N</kbd> cria um cartão
+          </p>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <!-- Criar e editar um cartão -->
+  <dialog class="modal" id="modal" aria-labelledby="modal-titulo">
+    <form class="modal__form" id="form-cartao" method="dialog" novalidate>
+      <header class="modal__head">
+        <h2 class="modal__titulo" id="modal-titulo">Novo cartão</h2>
+        <button class="icon-btn icon-btn--sm" type="button" data-fechar-modal aria-label="Fechar">
+          <span data-icon="x"></span>
+        </button>
+      </header>
+
+      <div class="modal__corpo">
+        <div class="field">
+          <label class="label" for="campo-titulo">O que é</label>
+          <textarea class="input input--area" id="campo-titulo" name="titulo" rows="2" maxlength="300"
+            placeholder="Ex.: Maycon vai revisar a PR #151" aria-describedby="erro-titulo"></textarea>
+          <p class="field-error" id="erro-titulo" hidden></p>
+        </div>
+
+        <fieldset class="field chips-campo">
+          <legend class="label">Coluna</legend>
+          <div class="chips" id="campo-coluna">
+            <label class="chip chip--coluna" data-coluna="a_fazer"><input type="radio" name="coluna" value="a_fazer" /><span class="chip__dot"></span>A fazer</label>
+            <label class="chip chip--coluna" data-coluna="fazendo"><input type="radio" name="coluna" value="fazendo" /><span class="chip__dot"></span>Fazendo</label>
+            <label class="chip chip--coluna" data-coluna="aguardando"><input type="radio" name="coluna" value="aguardando" /><span class="chip__dot"></span>Aguardando</label>
+            <label class="chip chip--coluna" data-coluna="feito"><input type="radio" name="coluna" value="feito" /><span class="chip__dot"></span>Feito</label>
+          </div>
+        </fieldset>
+
+        <fieldset class="field chips-campo">
+          <legend class="label">Etiqueta</legend>
+          <div class="chips">
+            <label class="chip"><input type="radio" name="etiqueta" value="" />Nenhuma</label>
+            <label class="chip chip--etiqueta" data-etiqueta="trabalho"><input type="radio" name="etiqueta" value="trabalho" /><span class="chip__dot"></span>Trabalho</label>
+            <label class="chip chip--etiqueta" data-etiqueta="estudo"><input type="radio" name="etiqueta" value="estudo" /><span class="chip__dot"></span>Estudo</label>
+            <label class="chip chip--etiqueta" data-etiqueta="pessoal"><input type="radio" name="etiqueta" value="pessoal" /><span class="chip__dot"></span>Pessoal</label>
+          </div>
+        </fieldset>
+
+        <div class="modal__linha">
+          <div class="field">
+            <label class="label" for="campo-horario">Horário <span class="label__opt">(opcional)</span></label>
+            <input class="input num" type="time" id="campo-horario" name="horario" />
+          </div>
+          <div class="field">
+            <label class="label" for="campo-dia">A partir do dia</label>
+            <input class="input num" type="date" id="campo-dia" name="dia" aria-describedby="dica-dia" />
+          </div>
+        </div>
+        <p class="hint" id="dica-dia">Enquanto não for para “Feito”, o cartão segue aparecendo nos dias seguintes.</p>
+
+        <div class="field">
+          <label class="label" for="campo-notas">Notas <span class="label__opt">(opcional)</span></label>
+          <textarea class="input input--area" id="campo-notas" name="notas" rows="3" maxlength="2000"
+            placeholder="Links, detalhes, quem está envolvido…"></textarea>
+        </div>
+      </div>
+
+      <footer class="modal__pe">
+        <button class="btn btn--ghost btn--sm modal__excluir" type="button" id="modal-excluir">
+          <span data-icon="trash"></span><span id="modal-excluir-texto">Excluir</span>
+        </button>
+        <span class="modal__espaco"></span>
+        <button class="btn btn--secondary btn--sm" type="button" data-fechar-modal>Cancelar</button>
+        <button class="btn btn--primary btn--sm" type="submit" id="modal-salvar">
+          <span data-icon="check"></span><span id="modal-salvar-texto">Criar cartão</span>
+        </button>
+      </footer>
+    </form>
+  </dialog>
+
+  <script src="assets/js/ui.js?v=3"></script>
+  <script src="assets/js/quadro.js"></script>
+</body>
+</html>

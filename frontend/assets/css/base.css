@@ -817,6 +817,7 @@ svg { display: block; flex-shrink: 0; }
   .drawer-open .sidebar .nav__item:nth-of-type(1) { animation-delay: 80ms; }
   .drawer-open .sidebar .nav__item:nth-of-type(2) { animation-delay: 130ms; }
   .drawer-open .sidebar .nav__item:nth-of-type(3) { animation-delay: 180ms; }
+  .drawer-open .sidebar .nav__item:nth-of-type(4) { animation-delay: 230ms; }
 
   .page-header { padding: 10px 20px; }
   .page-header__menu { display: inline-flex; }

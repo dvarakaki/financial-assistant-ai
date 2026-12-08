@@ -10,6 +10,7 @@ Assessor virtual de finanças pessoais e agenda, construído com FastAPI e um si
 
 - **Financeiro**: registra, consulta, atualiza e resume transações (receitas/despesas) num Postgres real.
 - **Agenda**: interpreta pedidos de compromissos e eventos (hoje sem persistência própria — ver [Limitações](#limitações-conhecidas)).
+- **Quadro do dia**: um kanban no estilo da lousa (A fazer · Fazendo · Aguardando · Feito), com o ponto do dia e os compromissos da agenda. Funciona no computador, tablet e celular, e o assessor lê e mexe nele pela conversa ("o que eu tenho pra hoje?", "bata meu ponto", "terminei o teste em QA").
 - **FAQ**: responde sobre as regras do próprio AssessorIA a partir de um PDF, via RAG (FAISS + embeddings do Gemini).
 - **Memória de longo prazo**: cada sessão de conversa vira um resumo ao ser encerrada; sessões futuras conseguem recuperar esse resumo por meio de uma tool dedicada.
 - **Guardrails**: anonimização de PII, bloqueio de prompt injection/abuso na entrada, e revisão de compliance financeiro (CVM/ANBIMA) na saída.
@@ -61,18 +62,19 @@ fastAPI/
 │   ├── guardrail.py        # anonimização de PII, guardrails de entrada e saída
 │   ├── memory.py           # ciclo de vida da sessão no MongoDB (iniciar/salvar/encerrar/recuperar)
 │   ├── perfil.py           # domínio do perfil financeiro (Mongo + Qdrant)
+│   ├── quadro.py           # domínio do quadro do dia (cartões e ponto, Postgres)
 │   ├── prompts.py          # prompts e few-shots de cada agente
 │   ├── schemas.py          # contratos Pydantic da API
 │   ├── infra/              # clientes de storage externo, reaproveitados por várias tools
 │   │   ├── db.py           # get_conn() — Postgres
 │   │   └── vectorstore.py  # cliente Qdrant + embeddings
-│   ├── routes/             # chat.py, sessions.py, perfil.py — cada rota só chama o domínio
-│   └── tools/              # financeiro.py, agenda.py, calendario_google.py (MCP),
+│   ├── routes/             # chat.py, sessions.py, perfil.py, quadro.py — cada rota só chama o domínio
+│   └── tools/              # financeiro.py, agenda.py, quadro.py, calendario_google.py (MCP),
 │                           # faq.py, memoria.py, perfil.py
 ├── scripts/
 │   └── ingest_faq.py       # roda uma vez (ou quando o PDF mudar): python -m scripts.ingest_faq
 ├── frontend/                # HTML/CSS/JS puro, sem build step
-│   ├── index.html           # conversa · perfil.html · monitor.html · login.html
+│   ├── index.html           # conversa · quadro.html · perfil.html · monitor.html · login.html
 │   └── assets/              # css/ (base.css = sistema de design + uma folha por tela), js/ (ui.js = menu, tema, ícones)
 ├── data/                    # PDF usado pela tool de FAQ
 ├── docs/
@@ -133,6 +135,11 @@ O chat abre em `http://127.0.0.1:8000/`, e a documentação interativa (Swagger)
 | `POST` | `/chat/stream` | Mesma conversa, contada ao vivo em NDJSON: passos do fluxo e das tools, resumo do raciocínio do Gemini e, depois do juiz, o gráfico (se houver) e a resposta (eventos em `app/ao_vivo.py`). É a rota que o chat web usa |
 | `POST` | `/sessions/{session_id}/iniciar` | Abre uma sessão explicitamente (opcional — `/chat` já abre sozinho) |
 | `POST` | `/sessions/{session_id}/encerrar` | Encerra a sessão: gera o resumo via LLM e grava no Mongo |
+| `GET` | `/quadro?data=AAAA-MM-DD` | Quadro de um dia (padrão: hoje): cartões visíveis, ponto e compromissos da agenda. Um cartão pendente aparece do seu dia em diante até ir para "Feito" |
+| `POST` | `/quadro/cartoes` | Cria um cartão (`titulo`, `coluna`, `etiqueta`, `horario`, `notas`, `dia`) |
+| `PATCH` / `DELETE` | `/quadro/cartoes/{id}` | Edita só os campos enviados / exclui o cartão |
+| `POST` | `/quadro/cartoes/{id}/mover` | Muda a coluna e a ordem (`coluna`, `ordem` com os ids da coluna de destino, `dia_vista`) |
+| `PUT` / `DELETE` | `/quadro/ponto/{dia}` | Bate o ponto (`entrada` em `HH:MM`, ou `null` para a hora atual) / apaga o ponto do dia |
 | `GET` | `/health` | Status da API e checagem de variáveis de ambiente obrigatórias |
 | `GET` / `POST` | `/webhook/whatsapp` | Verificação e recebimento de mensagens da Cloud API do WhatsApp |
 
