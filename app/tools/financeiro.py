@@ -517,4 +517,188 @@ def summarize_transactions(
     return json.dumps(resumo, ensure_ascii=False), {**resumo, "grafico": grafico}
 
 
-TOOLS = [add_transaction, query_transactions, summarize_transactions, total_balance, daily_balance, update_transaction]
+# --- LIMPEZA EM MASSA (dois turnos) ---
+#
+# Apagar vários lançamentos é pedido do usuário ("zera tudo para começar do
+# zero"), mas não pode acontecer por engano nem por um texto injetado. Por
+# isso a regra está no código, não só no prompt:
+#   1º turno: confirmar=false -> só um resumo (quantos, quanto) e um pedido
+#             pendente para esta conversa. Nada é apagado. O pedido só passa
+#             a valer se o juiz aprovar a resposta (o usuário viu os números).
+#   2º turno: confirmar=true -> apaga, se houver pedido pendente desta
+#             conversa, criado num turno ANTERIOR, há menos de 10 minutos e
+#             com os mesmos filtros. Apaga só o que existia no resumo.
+# A escrita vai na transação do turno: se o juiz reprovar a resposta, nada
+# sai do banco. As linhas apagadas ficam copiadas em transactions_removidas.
+
+import threading as _threading
+import time as _time
+import weakref as _weakref
+
+from app import lancamentos
+
+_VALIDADE_PEDIDO_S = 10 * 60
+_pedidos_de_limpeza: dict[tuple[str, str], dict] = {}
+# Resumos mostrados em cada turno ainda aberto (some junto com o turno).
+_previas_por_turno: "_weakref.WeakKeyDictionary" = _weakref.WeakKeyDictionary()
+_trava_pedidos = _threading.Lock()
+
+
+class LimparLancamentosArgs(BaseModel):
+    tipo: Optional[Literal["entradas", "saidas"]] = Field(
+        default=None,
+        description='Só "entradas" (receitas) ou só "saidas" (gastos). Omita para os dois.',
+    )
+    de: Optional[str] = Field(default=None, description="Primeiro dia (YYYY-MM-DD), inclusive. Omita para desde o início.")
+    ate: Optional[str] = Field(default=None, description="Último dia (YYYY-MM-DD), inclusive. Omita para até hoje.")
+    confirmar: bool = Field(
+        default=False,
+        description=(
+            "false = só mostra o resumo e registra o pedido (NÃO apaga). "
+            "true = apaga, e só funciona num turno SEGUINTE, depois de o usuário confirmar o resumo."
+        ),
+    )
+
+
+def _chave_da_conversa(config: RunnableConfig) -> tuple[str, str]:
+    conf = (config or {}).get("configurable", {})
+    return str(conf.get("user_id", "")), str(conf.get("thread_id", ""))
+
+
+def _filtros_do_pedido(tipo: Optional[str], de: Optional[str], ate: Optional[str]) -> lancamentos.Filtros:
+    tipos = {"entradas": "INCOME", "saidas": "EXPENSES"}
+    inicio = date.fromisoformat(de) if de else None
+    fim = date.fromisoformat(ate) if ate else None
+    if inicio and fim and inicio > fim:
+        raise ValueError("A data inicial é depois da final.")
+    return lancamentos.Filtros(tipo=tipos.get(tipo) if tipo else None, de=inicio, ate=fim)
+
+
+def _rotulo(filtros: lancamentos.Filtros) -> str:
+    alvo = {"INCOME": "entradas", "EXPENSES": "saídas"}.get(filtros.tipo or "", "entradas e saídas")
+    if filtros.de and filtros.ate:
+        return f"{alvo} de {filtros.de:%d/%m/%Y} a {filtros.ate:%d/%m/%Y}"
+    if filtros.de:
+        return f"{alvo} desde {filtros.de:%d/%m/%Y}"
+    if filtros.ate:
+        return f"{alvo} até {filtros.ate:%d/%m/%Y}"
+    return f"todas as {alvo}"
+
+
+def _registrar_previa(turno, chave: tuple[str, str], previa: dict) -> None:
+    """Anota o resumo deste turno. Ele só vira pedido pendente quando o turno
+    for aprovado (ver _armar_pedido)."""
+    with _trava_pedidos:
+        previas = _previas_por_turno.get(turno)
+        primeira = previas is None
+        if primeira:
+            previas = _previas_por_turno[turno] = []
+        previas.append(previa)
+    if primeira:
+        turno.ao_confirmar(lambda: _armar_pedido(turno, chave))
+
+
+def _armar_pedido(turno, chave: tuple[str, str]) -> None:
+    """Roda no commit do turno aprovado. Dois resumos com filtros diferentes
+    na mesma resposta (ex.: só entradas e só saídas, em paralelo) deixam
+    ambíguo o que o usuário viu: nesse caso nenhum pedido fica valendo, e a
+    confirmação dele leva a um resumo novo, não a uma exclusão."""
+    with _trava_pedidos:
+        previas = _previas_por_turno.pop(turno, [])
+        if len({p["filtros"] for p in previas}) != 1:
+            _pedidos_de_limpeza.pop(chave, None)
+            return
+        _pedidos_de_limpeza[chave] = {
+            "filtros": previas[0]["filtros"],
+            "ate_id": min(p["ate_id"] for p in previas),
+            "turno": turno.id,
+            "expira": _time.monotonic() + _VALIDADE_PEDIDO_S,
+        }
+
+
+@tool("limpar_lancamentos", args_schema=LimparLancamentosArgs)
+def limpar_lancamentos(
+    tipo: Optional[str] = None,
+    de: Optional[str] = None,
+    ate: Optional[str] = None,
+    confirmar: bool = False,
+    config: RunnableConfig = None,
+) -> dict:
+    """Apaga VÁRIOS lançamentos de uma vez (todos, só entradas, só saídas e/ou um período),
+    em dois turnos: primeiro confirmar=false (resumo, nada é apagado); depois que o usuário
+    confirmar numa NOVA mensagem, confirmar=true com os mesmos filtros."""
+    try:
+        filtros = _filtros_do_pedido(tipo, de, ate)
+    except ValueError as erro:
+        return {"status": "error", "message": f"Período inválido: {erro}"}
+
+    chave = _chave_da_conversa(config)
+    try:
+        turno = transacao_do_turno(config)
+    except RuntimeError:
+        return {"status": "error", "message": "Limpeza indisponível fora de uma conversa."}
+
+    if not confirmar:
+        try:
+            resumo = lancamentos.ler_resumo(filtros)
+        except Exception as erro:
+            print(f"[financeiro] limpar_lancamentos (resumo) falhou: {type(erro).__name__}: {erro}")
+            return {"status": "error", "message": "Não consegui consultar os lançamentos agora."}
+        if resumo["quantidade"] == 0:
+            with _trava_pedidos:
+                _pedidos_de_limpeza.pop(chave, None)
+            return {"status": "vazio", "alvo": _rotulo(filtros),
+                    "message": "Não há lançamentos com esses filtros; nada para apagar."}
+        _registrar_previa(turno, chave, {"filtros": filtros, "ate_id": resumo["maior_id"]})
+        return {
+            "status": "confirmacao_necessaria",
+            "alvo": _rotulo(filtros),
+            "quantidade": resumo["quantidade"],
+            "entradas": resumo["entradas"],
+            "saidas": resumo["saidas"],
+            "primeiro_dia": resumo["primeiro_dia"],
+            "ultimo_dia": resumo["ultimo_dia"],
+            "aviso": "Não dá para desfazer pelo assessor: depois de apagados, os lançamentos não voltam.",
+            "message": (
+                "NADA foi apagado. Mostre estes números ao usuário e pergunte se pode apagar. "
+                "Só se ele confirmar numa próxima mensagem, chame de novo com confirmar=true e os mesmos filtros."
+            ),
+        }
+
+    with _trava_pedidos:
+        pedido = _pedidos_de_limpeza.get(chave)
+        if not pedido or pedido["expira"] < _time.monotonic():
+            _pedidos_de_limpeza.pop(chave, None)
+            return {"status": "error", "message": (
+                "Não há pedido de limpeza pendente nesta conversa (ou ele expirou). NADA foi apagado. "
+                "Chame com confirmar=false para mostrar o resumo e pedir a confirmação de novo.")}
+        if pedido["turno"] == turno.id:
+            return {"status": "error", "message": (
+                "A confirmação precisa vir do usuário numa nova mensagem. NADA foi apagado. "
+                "Mostre o resumo e aguarde a resposta dele.")}
+        if pedido["filtros"] != filtros:
+            return {"status": "error", "message": (
+                f"O pedido pendente era para {_rotulo(pedido['filtros'])}, não para {_rotulo(filtros)}. "
+                "NADA foi apagado. Chame com confirmar=false para mostrar o novo resumo.")}
+        del _pedidos_de_limpeza[chave]
+
+    alvo = lancamentos.Filtros(filtros.tipo, filtros.de, filtros.ate, pedido["ate_id"])
+    try:
+        lancamentos.garantir_lixeira()
+        with turno.escrita() as cur:
+            resumo = lancamentos.resumo(cur, alvo)
+            apagados = lancamentos.apagar(cur, alvo)
+    except Exception as erro:
+        print(f"[financeiro] limpar_lancamentos falhou: {type(erro).__name__}: {erro}")
+        return {"status": "error", "message": "Não consegui apagar os lançamentos agora. NADA foi apagado."}
+    return {
+        "status": "ok",
+        "alvo": _rotulo(filtros),
+        "apagados": apagados,
+        "entradas_apagadas": resumo["entradas"],
+        "saidas_apagadas": resumo["saidas"],
+    }
+
+
+TOOLS = [add_transaction, query_transactions, summarize_transactions, total_balance, daily_balance, update_transaction,
+         limpar_lancamentos]

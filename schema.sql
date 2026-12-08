@@ -52,6 +52,24 @@ CREATE INDEX IF NOT EXISTS idx_transactions_category_time
 CREATE INDEX IF NOT EXISTS idx_transactions_localday
   ON transactions ( ((occurred_at AT TIME ZONE 'America/Sao_Paulo')::date) );
 
+-- Cópia do que a limpeza em massa apagou (app/lancamentos.py, que também cria
+-- esta tabela na primeira limpeza). Não é lida pelo assessor: serve para
+-- recuperar dados à mão se alguém apagar por engano.
+CREATE TABLE IF NOT EXISTS transactions_removidas (
+  id             BIGINT        NOT NULL,
+  amount         NUMERIC(14,2) NOT NULL,
+  type           INT           NOT NULL,
+  category_id    INT,
+  description    TEXT,
+  payment_method VARCHAR(32),
+  occurred_at    TIMESTAMPTZ   NOT NULL,
+  source_text    TEXT          NOT NULL,
+  removido_em    TIMESTAMPTZ   NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_transactions_removidas_em
+  ON transactions_removidas (removido_em DESC);
+
 CREATE TABLE IF NOT EXISTS events (
   id           BIGSERIAL PRIMARY KEY,
   title        TEXT NOT NULL,

@@ -55,6 +55,7 @@ PASSOS_DAS_TOOLS: dict[str, tuple[str, str]] = {
     "daily_balance":               ("Calculando o saldo do dia…", "Saldo do dia calculado"),
     "add_transaction":             ("Preparando o lançamento…", "Lançamento preparado"),
     "update_transaction":          ("Preparando a alteração…", "Alteração preparada"),
+    "limpar_lancamentos":          ("Conferindo os lançamentos para limpar…", "Limpeza conferida"),
     "add_event":                   ("Preparando o compromisso…", "Compromisso preparado"),
     "query_events":                ("Buscando seus compromissos…", "Compromissos consultados"),
     "add_google_event":            ("Enviando o evento ao Google Agenda…", "Google Agenda respondeu"),

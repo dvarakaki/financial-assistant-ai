@@ -1,4 +1,5 @@
 import threading
+import uuid
 from contextlib import contextmanager
 
 import psycopg2
@@ -29,10 +30,23 @@ class TransacaoTurno:
 
     def __init__(self) -> None:
         self._conn = None
+        # Identifica o turno. Tools que pedem confirmação do usuário (ex.:
+        # limpar_lancamentos) usam isto para exigir que ela venha num turno
+        # seguinte, e não na mesma resposta do modelo.
+        self.id = uuid.uuid4().hex
         # O ToolNode roda as tool calls de uma mesma resposta em paralelo
         # (threads). O cursor e a sequência de SAVEPOINT não podem se
         # misturar entre elas, então uma escrita espera a outra terminar.
         self._lock = threading.Lock()
+        self._ao_confirmar = []
+
+    def ao_confirmar(self, acao) -> None:
+        """Agenda algo que só vale se o turno for aprovado, junto com o commit.
+
+        Ex.: o pedido de limpeza de limpar_lancamentos só fica valendo se o
+        usuário de fato viu o resumo; se o juiz trocar a resposta pela frase
+        fixa, o pedido some junto com as escritas do turno."""
+        self._ao_confirmar.append(acao)
 
     @contextmanager
     def escrita(self, cursor_factory=None):
@@ -59,6 +73,9 @@ class TransacaoTurno:
     def confirmar(self) -> None:
         if self._conn is not None:
             self._conn.commit()
+        acoes, self._ao_confirmar = self._ao_confirmar, []
+        for acao in acoes:
+            acao()
 
     def fechar(self) -> None:
         # Fechar sem commit descarta o que não foi confirmado.

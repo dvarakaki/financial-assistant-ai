@@ -153,3 +153,15 @@ class PontoRequest(BaseModel):
     """PUT /quadro/ponto/{dia}. Sem entrada, vale o horário de agora."""
 
     entrada: time | None = Field(default=None, examples=["14:33"])
+
+
+class LimparLancamentosRequest(BaseModel):
+    """POST /financeiro/lancamentos/limpar (tela Configurações).
+
+    confirmacao precisa ser exatamente "APAGAR" (o que a pessoa digitou na
+    janela). ate_id vem do resumo mostrado nela: só some o que já existia
+    quando a pessoa viu os números.
+    """
+
+    confirmacao: Literal["APAGAR"]
+    ate_id: int | None = Field(default=None, ge=1)
