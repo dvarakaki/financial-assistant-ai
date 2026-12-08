@@ -161,6 +161,24 @@ def _turno_da_thread() -> str | None:
     return getattr(_turno_por_thread, "turno_id", None)
 
 
+# No POST /chat/stream o agente roda pelo stream do LangGraph, e aí o
+# LangChain chama o modelo numa thread do próprio executor, sem os atributos
+# acima. Quem dispara o agente (app/ao_vivo.py) lê o nó e o turno na thread
+# do fluxo e manda os dois na metadata do RunnableConfig; o callback usa a
+# metadata quando ela vem e a thread quando não vem.
+_META_NO = "assessor_no"
+_META_TURNO = "assessor_turno"
+
+
+def marcas_da_thread() -> dict[str, str]:
+    """Nó e turno da thread atual, para seguir na metadata de um RunnableConfig."""
+    marcas = {_META_NO: _no_da_thread()}
+    turno = _turno_da_thread()
+    if turno:
+        marcas[_META_TURNO] = turno
+    return marcas
+
+
 class ColetorChamadas(BaseCallbackHandler):
     """Anota cada chamada de chat model sem guardar o texto do prompt."""
 
@@ -175,12 +193,13 @@ class ColetorChamadas(BaseCallbackHandler):
         **kwargs: Any,
     ) -> None:
         invocation = kwargs.get("invocation_params") or {}
+        metadata = kwargs.get("metadata") or {}
         with _lock:
             _runs[str(run_id)] = {
                 "t0": time.perf_counter(),
                 "modelo": _nome_modelo(serialized, invocation, None),
-                "no": _no_da_thread(),
-                "turno_id": _turno_da_thread(),
+                "no": metadata.get(_META_NO) or _no_da_thread(),
+                "turno_id": metadata.get(_META_TURNO) or _turno_da_thread(),
             }
 
     def on_llm_end(self, response: LLMResult, *, run_id: Any, **kwargs: Any) -> None:

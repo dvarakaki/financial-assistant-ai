@@ -1,5 +1,5 @@
 /* =========================================================
-   Tela principal: conversa com o assessor (POST /chat).
+   Tela principal: conversa com o assessor (POST /chat/stream).
    ========================================================= */
 (function () {
   'use strict';
@@ -17,8 +17,8 @@
 
   let enviando = false;
 
-  // O indicador "escrevendo" e o aviso de erro esmaecem por cima do que
-  // entra no lugar deles (os pontinhos se desfazem na resposta).
+  // Ao tentar de novo, o aviso de erro e a mensagem interrompida esmaecem
+  // por cima da tentativa nova, que entra no lugar deles.
   let listaAnimada = null;
   animarLista(lista, { saida: 'sobrepor' }).then((controle) => { listaAnimada = controle; });
 
@@ -212,22 +212,22 @@
         </div>`;
   }
 
-  function mensagemAssessor(texto, agentes) {
-    const el = document.createElement('article');
-    el.className = 'msg msg--assistant is-nova';
+  // Põe o texto da resposta (e os botões) no corpo de uma mensagem do
+  // assessor que já está na tela, com os passos e o raciocínio acima.
+  function preencherResposta(el, texto, agentes) {
+    el.classList.add('is-nova');
     const podeCopiar = Boolean(navigator.clipboard && window.isSecureContext);
     const tags = (agentes || [])
       .map((nome) => `<span class="agent-tag">${escapar(nome)}</span>`)
       .join('');
 
-    el.innerHTML = `${cabecalhoAssessor()}
+    el.querySelector('.msg__body').insertAdjacentHTML('beforeend', `
         <span class="sr-only">O assessor respondeu:</span>
         <div class="prose">${markdownParaHtml(texto)}</div>
         <div class="msg__actions">
           ${podeCopiar ? `<button class="btn btn--ghost btn--xs" type="button" data-copiar>${icon('copy')}<span>Copiar</span></button>` : ''}
-          ${tags ? `<span class="agent-tags" aria-label="Agentes consultados">${tags}</span>` : ''}
-        </div>
-      </div>`;
+          ${tags ? `<span class="agent-tags" aria-label="Especialista consultado">${tags}</span>` : ''}
+        </div>`);
 
     // ordem de entrada dos blocos da resposta (parágrafos, listas...) e,
     // por último, dos botões; a partir do 5º bloco o resto entra junto,
@@ -250,6 +250,219 @@
     return el;
   }
 
+  /* ------------------------------------------------ passos e raciocínio ao vivo */
+  // O POST /chat/stream conta o turno enquanto ele acontece: cada passo do
+  // fluxo (e cada consulta que um especialista faz dentro dele) e o resumo
+  // do raciocínio do modelo. O texto da resposta só chega no fim, depois do
+  // juiz; o painel então se recolhe numa linha ("Pensou por 6 s").
+  const ROTULO_DA_ROTA = { financeiro: 'finanças', agenda: 'agenda', faq: 'regras' };
+
+  function mensagemAoVivo() {
+    const el = document.createElement('article');
+    el.className = 'msg msg--assistant is-trabalhando';
+    el.innerHTML = `${cabecalhoAssessor()}
+        <details class="processo" open>
+          <summary class="processo__resumo">
+            <span class="processo__estado" aria-hidden="true"></span>
+            <span class="processo__titulo">Começando…</span>
+            <span class="processo__tempo" aria-hidden="true"></span>
+            ${icon('chevron-down', 'processo__seta')}
+          </summary>
+          <div class="processo__corpo">
+            <ol class="passos"></ol>
+            <p class="processo__nota" hidden>${icon('info')}<span>O raciocínio é um resumo feito pelo próprio modelo (em geral, em inglês) e não passa pelo juiz. Os valores da resposta passam.</span></p>
+          </div>
+        </details>
+        <span class="sr-only" role="status" aria-live="polite"></span>
+      </div>`;
+
+    const detalhes = el.querySelector('.processo');
+    const resumo = el.querySelector('.processo__resumo');
+    const estado = el.querySelector('.processo__estado');
+    const titulo = el.querySelector('.processo__titulo');
+    const tempo = el.querySelector('.processo__tempo');
+    const corpo = el.querySelector('.processo__corpo');
+    const passos = el.querySelector('.passos');
+    const nota = el.querySelector('.processo__nota');
+    const anuncio = el.querySelector('[role="status"]');
+
+    const porId = new Map();
+    const textoPensado = new WeakMap();
+    const inicio = performance.now();
+    let mexeuNoPainel = false;   // quem abriu ou fechou à mão decide; o painel não se recolhe sozinho
+    let teveRaciocinio = false;
+    let rota = null;
+    let concluido = false;
+
+    resumo.addEventListener('click', () => { mexeuNoPainel = true; });
+
+    const segundos = () => Math.max(1, Math.round((performance.now() - inicio) / 1000));
+    const relogio = setInterval(() => { tempo.textContent = `${segundos()} s`; }, 1000);
+
+    // Acompanha o fim da conversa enquanto o painel cresce, mas só se quem
+    // lê já estava lá embaixo antes da mudança: rolar para cima para reler
+    // não é atrapalhado, e um bloco grande de raciocínio não "solta" a tela.
+    function mudarAcompanhando(mudar) {
+      const estavaNoFinal = thread.scrollHeight - thread.scrollTop - thread.clientHeight < 120;
+      mudar();
+      if (estavaNoFinal) thread.scrollTop = thread.scrollHeight;
+    }
+
+    function filhosDe(idPai) {
+      return porId.get(idPai)?.querySelector(':scope > .passo__conteudo > .passo__filhos') || passos;
+    }
+
+    function criarPasso(id, filho) {
+      const li = document.createElement('li');
+      li.className = `passo is-ativo${filho ? ' passo--filho' : ''}`;
+      li.innerHTML = `
+        <span class="passo__marca" aria-hidden="true"></span>
+        <div class="passo__conteudo">
+          <span class="passo__texto"></span>
+          ${filho ? '' : '<ol class="passo__filhos"></ol>'}
+        </div>`;
+      porId.set(id, li);
+      return li;
+    }
+
+    function marcar(li, falhou) {
+      li.classList.remove('is-ativo');
+      li.classList.add(falhou ? 'is-falhou' : 'is-feito');
+      li.querySelector('.passo__marca').innerHTML = icon(falhou ? 'alert-circle' : 'check');
+    }
+
+    // O título do resumo é o passo mais recente ainda em andamento (um filho,
+    // se houver: "Buscando seus lançamentos…" diz mais que "Consultando…").
+    function atualizarTitulo() {
+      const ativos = passos.querySelectorAll('.passo.is-ativo');
+      const atual = ativos[ativos.length - 1];
+      if (atual) titulo.textContent = atual.querySelector('.passo__texto').textContent;
+    }
+
+    function etapa(evento) {
+      if (concluido) return;
+      mudarAcompanhando(() => {
+        let li = porId.get(evento.id);
+        if (!li) {
+          li = criarPasso(evento.id, Boolean(evento.pai));
+          filhosDe(evento.pai).appendChild(li);
+        }
+        if (evento.texto) li.querySelector('.passo__texto').textContent = evento.texto;
+        if (evento.status === 'fim') marcar(li, evento.falhou);
+        else if (!evento.pai) anuncio.textContent = evento.texto;
+        atualizarTitulo();
+      });
+    }
+
+    // Pedaços seguidos do raciocínio vão para o mesmo bloco; uma consulta no
+    // meio abre um bloco novo, então a ordem do que aconteceu fica visível.
+    function pensamento(evento) {
+      if (concluido) return;
+      teveRaciocinio = true;
+      nota.hidden = false;
+      const lugar = filhosDe(evento.pai);
+      let bloco = lugar.lastElementChild;
+      if (!bloco || !bloco.classList.contains('pensamento')) {
+        bloco = document.createElement('li');
+        bloco.className = 'pensamento';
+        bloco.innerHTML = '<div class="pensamento__texto"></div>';
+        mudarAcompanhando(() => lugar.appendChild(bloco));
+        textoPensado.set(bloco, { texto: '', agendado: false });
+      }
+      const estadoDoBloco = textoPensado.get(bloco);
+      estadoDoBloco.texto += evento.delta;
+      // um redesenho por quadro, por mais pedaços que cheguem nele
+      if (!estadoDoBloco.agendado) {
+        estadoDoBloco.agendado = true;
+        requestAnimationFrame(() => {
+          estadoDoBloco.agendado = false;
+          mudarAcompanhando(() => {
+            bloco.firstElementChild.innerHTML = markdownParaHtml(estadoDoBloco.texto);
+          });
+        });
+      }
+    }
+
+    function recolher() {
+      const reduzir = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      if (reduzir || document.hidden || !detalhes.open) {
+        detalhes.open = false;
+        return;
+      }
+      const altura = corpo.offsetHeight;
+      const animacao = corpo.animate(
+        [{ height: `${altura}px`, opacity: 1 }, { height: '0px', opacity: 0 }],
+        { duration: 220, easing: 'cubic-bezier(0.4, 0, 1, 1)' },
+      );
+      animacao.onfinish = () => { detalhes.open = false; };
+      animacao.oncancel = () => { detalhes.open = false; };
+    }
+
+    // status: aprovado | segura | bloqueado | erro
+    function concluir({ texto, status }) {
+      if (concluido) return;
+      concluido = true;
+      clearInterval(relogio);
+      el.classList.remove('is-trabalhando');
+      passos.querySelectorAll('.passo.is-ativo').forEach((li) => marcar(li, status === 'erro'));
+
+      const s = segundos();
+      const titulos = {
+        aprovado: teveRaciocinio ? `Pensou por ${s} s` : `Concluído em ${s} s`,
+        segura: `Resposta não confirmada pelos dados · ${s} s`,
+        bloqueado: 'Mensagem barrada na verificação',
+        erro: `Interrompido depois de ${s} s`,
+      };
+      titulo.textContent = titulos[status] || titulos.aprovado;
+      tempo.textContent = '';
+      detalhes.classList.add(status === 'erro' || status === 'bloqueado' ? 'is-alerta' : 'is-concluido');
+      estado.innerHTML = icon(status === 'aprovado' ? 'check' : 'alert-circle');
+      anuncio.textContent = '';
+
+      const estavaNoFinal = thread.scrollHeight - thread.scrollTop - thread.clientHeight < 120;
+      if (status !== 'erro' && !mexeuNoPainel) recolher();
+      if (texto != null) {
+        const agentes = ROTULO_DA_ROTA[rota] ? [ROTULO_DA_ROTA[rota]] : [];
+        preencherResposta(el, texto, agentes);
+      }
+      if (estavaNoFinal) rolarParaFinal();
+    }
+
+    return {
+      el,
+      etapa,
+      pensamento,
+      rota: (valor) => { rota = valor; },
+      concluir,
+    };
+  }
+
+  // A resposta do /chat/stream é NDJSON: um evento JSON por linha. Linha em
+  // branco é só sinal de vida do servidor.
+  async function* lerEventos(resposta) {
+    const leitor = resposta.body.getReader();
+    const decodificador = new TextDecoder();
+    let resto = '';
+    for (;;) {
+      const { value, done } = await leitor.read();
+      resto += decodificador.decode(value || new Uint8Array(), { stream: !done });
+      const linhas = resto.split('\n');
+      resto = linhas.pop();
+      for (const linha of linhas) {
+        if (!linha.trim()) continue;
+        try {
+          yield JSON.parse(linha);
+        } catch {
+          console.warn('Linha ilegível no stream do chat:', linha);
+        }
+      }
+      if (done) break;
+    }
+    if (resto.trim()) {
+      try { yield JSON.parse(resto); } catch { /* resto incompleto: a conexão caiu */ }
+    }
+  }
+
   function mensagemErro(texto, aoTentarDeNovo) {
     const el = document.createElement('article');
     el.className = 'msg msg--error';
@@ -267,16 +480,6 @@
       tirarDaLista(el);
       aoTentarDeNovo();
     });
-    return el;
-  }
-
-  function indicadorDigitando() {
-    const el = document.createElement('article');
-    el.className = 'msg msg--assistant';
-    el.id = 'typing-indicator';
-    el.innerHTML = `${cabecalhoAssessor()}
-        <span class="typing" role="status" aria-label="O assessor está escrevendo"><span></span><span></span><span></span></span>
-      </div>`;
     return el;
   }
 
@@ -326,10 +529,11 @@
     enviando = true;
     atualizarBotaoEnviar();
     inputPergunta.disabled = true;
-    adicionar(indicadorDigitando());
+    const aoVivo = mensagemAoVivo();
+    adicionar(aoVivo.el);
 
     try {
-      const resposta = await api('/chat', {
+      const resposta = await api('/chat/stream', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ pergunta, session_id: sessionId }),
@@ -340,18 +544,32 @@
         throw new Error(`A API respondeu com status ${resposta.status}. ${detalhe || 'Sem detalhe no corpo da resposta.'}`);
       }
 
-      const dados = await resposta.json();
-      tirarDaLista(document.getElementById('typing-indicator'));
-      adicionar(mensagemAssessor(dados.resposta ?? '(resposta vazia)', dados.agentes_chamados));
+      let textoFinal = null;
+      let terminou = false;
+      for await (const evento of lerEventos(resposta)) {
+        if (evento.type === 'etapa') aoVivo.etapa(evento);
+        else if (evento.type === 'pensamento') aoVivo.pensamento(evento);
+        else if (evento.type === 'rota') aoVivo.rota(evento.rota);
+        else if (evento.type === 'resposta') textoFinal = evento.texto;
+        else if (evento.type === 'erro') throw new Error(evento.mensagem || 'O assessor teve um erro interno.');
+        else if (evento.type === 'fim') {
+          aoVivo.concluir({ texto: textoFinal ?? '(resposta vazia)', status: evento.status });
+          terminou = true;
+        }
+      }
+      if (!terminou) throw new Error('A conexão caiu antes de a resposta chegar. Tente de novo.');
       avisarNaAba();   // só faz algo se a aba estiver em segundo plano
     } catch (erro) {
-      tirarDaLista(document.getElementById('typing-indicator'));
+      aoVivo.concluir({ status: 'erro' });
       const semRede = erro instanceof TypeError || /Failed to fetch|NetworkError/i.test(erro.message);
       adicionar(mensagemErro(
         semRede
           ? 'Não consegui falar com a API. Verifique se o servidor está no ar e tente de novo.'
           : erro.message,
-        () => perguntar(pergunta),
+        () => {
+          tirarDaLista(aoVivo.el);
+          perguntar(pergunta);
+        },
       ));
       console.error(erro);
     } finally {

@@ -1,6 +1,8 @@
 """Fluxo da conversa usado pela rota POST /chat."""
 import re
 from langchain.agents import create_agent
+from langchain_core.messages import BaseMessage
+from app.ao_vivo import AoVivo
 from app.guardrail import anonimizar_entrada, guardrail_entrada, guardrail_saida
 from app.infra.db import TransacaoTurno
 from app.juiz import FRASE_SEGURA, julgar
@@ -70,7 +72,10 @@ faq_agent = create_agent(
 
 
 def _texto(resposta) -> str:
-    texto = str(getattr(resposta, "content", resposta))
+    # O Gemini 3 devolve o content em blocos (texto com assinatura e, com
+    # include_thoughts, o resumo do raciocínio). .text junta só os de texto;
+    # str(content) mandaria a lista crua, raciocínio incluído, adiante.
+    texto = str(resposta.text) if isinstance(resposta, BaseMessage) else str(resposta)
     # Proteção adicional para não expor raciocínio caso um provedor o envie em texto.
     return re.sub(r"<think>.*?</think>\s*", "", texto, flags=re.DOTALL).strip()
 
@@ -96,11 +101,12 @@ def _pergunta_para_o_juiz(historico: list[dict], pergunta: str) -> str:
     )
 
 
-def _identificar_rota(pergunta: str, config: dict, historico: list[dict]) -> tuple[str, str, list]:
-    with no_atual("roteador"):
-        resultado = router_agent.invoke(
-            {"messages": _mensagens(historico, pergunta)},
-            config=config,
+def _identificar_rota(
+    pergunta: str, config: dict, historico: list[dict], ao_vivo: AoVivo
+) -> tuple[str, str, list]:
+    with no_atual("roteador"), ao_vivo.etapa("roteador"):
+        resultado = ao_vivo.rodar(
+            router_agent, {"messages": _mensagens(historico, pergunta)}, config
         )
     mensagens = resultado["messages"]
     resposta = _texto(mensagens[-1])
@@ -112,31 +118,33 @@ def _identificar_rota(pergunta: str, config: dict, historico: list[dict]) -> tup
     return "direta", resposta, mensagens
 
 
-def _responder(rota: str, pergunta: str, config: dict, historico: list[dict]) -> tuple[str, list]:
+def _responder(
+    rota: str, pergunta: str, config: dict, historico: list[dict], ao_vivo: AoVivo
+) -> tuple[str, list]:
     if rota == "financeiro":
-        with no_atual("financeiro"):
-            resultado = financeiro_agent.invoke(
-                {"messages": _mensagens(historico, pergunta)}, config=config
+        with no_atual("financeiro"), ao_vivo.etapa("financeiro"):
+            resultado = ao_vivo.rodar(
+                financeiro_agent, {"messages": _mensagens(historico, pergunta)}, config
             )
         resposta = _texto(resultado["messages"][-1])
         mensagens = resultado["messages"]
     elif rota == "faq":
-        with no_atual("faq"):
-            resultado = faq_agent.invoke({
-                "messages": _mensagens(historico, pergunta)
-            })
+        with no_atual("faq"), ao_vivo.etapa("faq"):
+            resultado = ao_vivo.rodar(
+                faq_agent, {"messages": _mensagens(historico, pergunta)}
+            )
         resposta = _texto(resultado["messages"][-1])
         mensagens = resultado["messages"]
     else:
-        with no_atual("agenda"):
-            resultado = agenda_agent.invoke(
-                {"messages": _mensagens(historico, pergunta)}, config=config
+        with no_atual("agenda"), ao_vivo.etapa("agenda"):
+            resultado = ao_vivo.rodar(
+                agenda_agent, {"messages": _mensagens(historico, pergunta)}, config
             )
         resposta = _texto(resultado["messages"][-1])
         mensagens = resultado["messages"]
 
     if rota in {"financeiro", "agenda"}:
-        with no_atual("orquestrador"):
+        with no_atual("orquestrador"), ao_vivo.etapa("orquestrador"):
             resposta = _texto(llm_rapido.invoke(
                 f"{ORQUESTRADOR_PROMPT_COMPLETO}\n\nResposta do especialista:\n{resposta}"
             ))
@@ -144,8 +152,14 @@ def _responder(rota: str, pergunta: str, config: dict, historico: list[dict]) ->
 
 
 def executar_fluxo_assessor(
-    pergunta_usuario: str, session_id: str, user_id: str = "usuario_teste"
+    pergunta_usuario: str,
+    session_id: str,
+    user_id: str = "usuario_teste",
+    ao_vivo: AoVivo | None = None,
 ) -> str:
+    # ao_vivo: o POST /chat/stream passa um AoVivo que conta cada passo para a
+    # tela (app/ao_vivo.py). O POST /chat e o WhatsApp não passam nada.
+    ao_vivo = ao_vivo or AoVivo()
     # O registro abre antes de qualquer chamada de modelo e fecha no finally,
     # inclusive quando algo levanta exceção no meio do fluxo. A rota /monitor
     # só lê o que ficou anotado aqui.
@@ -157,12 +171,15 @@ def executar_fluxo_assessor(
     # As tools a recebem pelo RunnableConfig, como o user_id.
     transacao = TransacaoTurno()
     try:
-        pergunta_usuario_anonimizado, mapa_pii = anonimizar_entrada(pergunta_usuario)
-
-        verificacao = guardrail_entrada(pergunta_usuario_anonimizado)
+        with ao_vivo.etapa("verificacao") as passo:
+            pergunta_usuario_anonimizado, mapa_pii = anonimizar_entrada(pergunta_usuario)
+            verificacao = guardrail_entrada(pergunta_usuario_anonimizado)
+            if verificacao["bloqueado"]:
+                passo["fim"] = "Mensagem barrada pela verificação"
         if verificacao["bloqueado"]:
             resposta = verificacao["mensagem"]
             status = "bloqueado"
+            ao_vivo.desfecho = "bloqueado"
             salvar_mensagem(session_id, "human",     pergunta_usuario_anonimizado, user_id=user_id)
             salvar_mensagem(session_id, "assistant", resposta, user_id=user_id)
             return resposta
@@ -181,22 +198,31 @@ def executar_fluxo_assessor(
             print(f"[memoria] historico da sessao indisponivel: {type(exc).__name__}: {exc}")
             historico = []
 
-        rota, resposta_direta, msgs_roteador = _identificar_rota(pergunta_usuario, config, historico)
+        rota, resposta_direta, msgs_roteador = _identificar_rota(
+            pergunta_usuario, config, historico, ao_vivo
+        )
+        ao_vivo.avisar({"type": "rota", "rota": rota})
         if rota == "direta":
             resposta, msgs_especialista = resposta_direta, []
         else:
-            resposta, msgs_especialista = _responder(rota, pergunta_usuario, config, historico)
+            resposta, msgs_especialista = _responder(
+                rota, pergunta_usuario, config, historico, ao_vivo
+            )
 
-        resposta = guardrail_saida(resposta, mapa_pii)["conteudo"]
+        with ao_vivo.etapa("revisao"):
+            resposta = guardrail_saida(resposta, mapa_pii)["conteudo"]
 
         # O juiz fala por último, inclusive no FAQ: a evidência é o que as
         # tools devolveram neste turno (roteador + especialista).
-        with no_atual("juiz"):
+        with no_atual("juiz"), ao_vivo.etapa("juiz") as passo:
             resposta = julgar(
                 _pergunta_para_o_juiz(historico, pergunta_usuario),
                 resposta,
                 [*msgs_roteador, *msgs_especialista],
             )
+            if resposta == FRASE_SEGURA:
+                passo["fim"] = "Os dados não confirmaram a resposta"
+                ao_vivo.desfecho = "segura"
 
         # A fronteira da etapa 8: a escrita só permanece se o juiz aprovou.
         # julgar() devolve a resposta original ou FRASE_SEGURA — esta cobre

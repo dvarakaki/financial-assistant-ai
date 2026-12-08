@@ -32,6 +32,12 @@ GEMINI_API_KEY = _env("GEMINI_API_KEY")
 # log), troque o valor no .env ou no painel do Render, sem mexer no código.
 GEMINI_MODELO  = _env("GEMINI_MODELO", "gemini-3.6-flash")
 GROQ_API_KEY   = _env("GROQ_API_KEY")
+# Resumo do raciocínio do Gemini, mostrado ao vivo no chat (POST /chat/stream).
+# Vale para toda resposta dos especialistas e gasta tokens de saída a mais;
+# "off" desliga (os passos continuam aparecendo).
+PENSAMENTO_AO_VIVO = (_env("PENSAMENTO_AO_VIVO", "on") or "on").lower() not in {
+    "off", "0", "false", "nao", "não",
+}
 # Juiz de fidelidade (etapa 7). Fora de OBRIGATORIAS: sem a chave o servidor
 # sobe e o juiz troca toda resposta pela frase fixa.
 TYPESAFE_API_KEY = _env("TYPESAFE_API_KEY")
