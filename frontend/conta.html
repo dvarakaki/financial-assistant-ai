@@ -100,6 +100,21 @@
             </nav>
           </section>
 
+          <!-- dados: apagar para recomeçar do zero -->
+          <section class="conta__grupo" aria-labelledby="titulo-dados">
+            <h2 class="conta__rotulo" id="titulo-dados">Dados</h2>
+            <div class="card conta__caixa">
+              <div class="conta__opcao conta__opcao--perigo">
+                <span class="conta__icone conta__icone--perigo" data-icon="trash"></span>
+                <div class="conta__texto">
+                  <span class="conta__titulo">Apagar lançamentos financeiros</span>
+                  <span class="conta__desc" id="limpar-desc">Todas as entradas e saídas, para recomeçar do zero. O quadro, a agenda e o perfil financeiro continuam como estão.</span>
+                </div>
+                <button class="btn btn--secondary btn--sm conta__perigo" type="button" id="limpar-abrir">Apagar…</button>
+              </div>
+            </div>
+          </section>
+
           <p class="conta__rodape">
             Atalhos: <kbd class="kbd">Ctrl</kbd> + <kbd class="kbd">\</kbd> mostra ou esconde o menu ·
             no quadro, <kbd class="kbd">N</kbd> cria um cartão
@@ -108,6 +123,28 @@
       </main>
     </div>
   </div>
+
+  <!-- confirmação de "apagar lançamentos": mostra os números e pede APAGAR digitado -->
+  <dialog class="janela" id="janela-limpar" aria-labelledby="janela-titulo" aria-describedby="janela-resumo">
+    <form class="janela__form" id="form-limpar" novalidate>
+      <div class="janela__corpo">
+        <span class="janela__icone" data-icon="alert-triangle"></span>
+        <h2 class="janela__titulo" id="janela-titulo">Apagar todos os lançamentos?</h2>
+        <p class="janela__texto" id="janela-resumo" aria-live="polite">Lendo seus lançamentos…</p>
+        <div class="field" id="limpar-campo" hidden>
+          <label class="label" for="limpar-confirmacao">Para confirmar, digite <strong>APAGAR</strong></label>
+          <input class="input" id="limpar-confirmacao" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-describedby="limpar-erro" />
+        </div>
+        <p class="field-error" id="limpar-erro" hidden></p>
+      </div>
+      <div class="janela__pe">
+        <button class="btn btn--secondary btn--sm" type="button" data-fechar-janela id="limpar-cancelar">Cancelar</button>
+        <button class="btn btn--sm janela__apagar" type="submit" id="limpar-confirmar" disabled hidden>
+          <span data-icon="trash"></span>Apagar lançamentos
+        </button>
+      </div>
+    </form>
+  </dialog>
 
   <script src="assets/js/ui.js?v=4"></script>
   <script src="assets/js/conta.js"></script>

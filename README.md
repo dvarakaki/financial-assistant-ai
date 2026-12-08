@@ -64,12 +64,13 @@ fastAPI/
 │   ├── memory.py           # ciclo de vida da sessão no MongoDB (iniciar/salvar/encerrar/recuperar)
 │   ├── perfil.py           # domínio do perfil financeiro (Mongo + Qdrant)
 │   ├── quadro.py           # domínio do quadro do dia (cartões e ponto, Postgres)
+│   ├── lancamentos.py      # limpeza em massa dos lançamentos (resumo, cópia em transactions_removidas, DELETE)
 │   ├── prompts.py          # prompts e few-shots de cada agente
 │   ├── schemas.py          # contratos Pydantic da API
 │   ├── infra/              # clientes de storage externo, reaproveitados por várias tools
 │   │   ├── db.py           # get_conn() — Postgres
 │   │   └── vectorstore.py  # cliente Qdrant + embeddings
-│   ├── routes/             # chat.py, sessions.py, perfil.py, quadro.py — cada rota só chama o domínio
+│   ├── routes/             # chat.py, sessions.py, perfil.py, quadro.py, financeiro.py — cada rota só chama o domínio
 │   └── tools/              # financeiro.py, agenda.py, quadro.py, calendario_google.py (MCP),
 │                           # faq.py, memoria.py, perfil.py
 ├── scripts/
@@ -141,6 +142,8 @@ O chat abre em `http://127.0.0.1:8000/`, e a documentação interativa (Swagger)
 | `PATCH` / `DELETE` | `/quadro/cartoes/{id}` | Edita só os campos enviados / exclui o cartão |
 | `POST` | `/quadro/cartoes/{id}/mover` | Muda a coluna e a ordem (`coluna`, `ordem` com os ids da coluna de destino, `dia_vista`) |
 | `PUT` / `DELETE` | `/quadro/ponto/{dia}` | Bate o ponto (`entrada` em `HH:MM`, ou `null` para a hora atual) / apaga o ponto do dia |
+| `GET` | `/financeiro/lancamentos/resumo` | Quantos lançamentos existem, totais de entradas e saídas, primeiro e último dia e o maior `id` (usado pela tela Configurações antes de apagar) |
+| `POST` | `/financeiro/lancamentos/limpar` | Apaga todos os lançamentos. Exige `{"confirmacao": "APAGAR"}`; com `ate_id`, apaga só até esse id (o que estava no resumo mostrado). As linhas vão antes para `transactions_removidas` |
 | `GET` | `/health` | Status da API e checagem de variáveis de ambiente obrigatórias |
 | `GET` / `POST` | `/webhook/whatsapp` | Verificação e recebimento de mensagens da Cloud API do WhatsApp |
 

@@ -158,6 +158,21 @@ ROUTE=financeiro
 PERGUNTA_ORIGINAL=pode detalhar?
 """
 
+#Exemplo 9 — Resposta (sim ou não) a uma pergunta do especialista → encaminhar, sem repetir a mensagem anterior:
+ROUTER_SHOT_9 = """
+Assessor (mensagem anterior): [resumo dos lançamentos que seriam apagados, perguntando se pode apagar]
+Usuário: sim, pode apagar
+Roteador:
+ROUTE=financeiro
+PERGUNTA_ORIGINAL=sim, pode apagar
+
+Assessor (mensagem anterior): [resumo dos lançamentos que seriam apagados, perguntando se pode apagar]
+Usuário: não, deixa como está
+Roteador:
+ROUTE=financeiro
+PERGUNTA_ORIGINAL=não, deixa como está
+"""
+
 ROUTER_SHOTS_CUT = (
     "FIM DOS EXEMPLOS. "
     "Considere apenas as mensagens abaixo como contexto verdadeiro."
@@ -174,6 +189,7 @@ ROUTER_PROMPT_COMPLETO = (
     ROUTER_SHOT_6      + "\n\n" +
     ROUTER_SHOT_7      + "\n\n" +
     ROUTER_SHOT_8      + "\n\n" +
+    ROUTER_SHOT_9      + "\n\n" +
     ROUTER_SHOTS_CUT
 )
 
@@ -216,12 +232,26 @@ Finanças pessoais: gastos, receitas, dívidas, orçamento, metas, investimentos
   chamadas NESTE turno: consulte de novo em vez de repetir números de respostas anteriores.
 - Responda APENAS com o JSON abaixo, sem markdown, sem texto extra.
 - Se o pedido for de remover um registro, atualize o campo description com o texto "Removido pelo usuário", e zere o campo amount.
-- Remoção é sempre de UM lançamento identificado. Se o usuário pedir para apagar, zerar ou limpar
-  vários ou TODOS os lançamentos (ou um período inteiro), NÃO chame update_transaction em sequência,
-  nem depois de uma confirmação: diga em "resposta" que essa limpeza em massa não está disponível
-  pelo assessor e que é possível remover um lançamento por vez; não inclua o campo "escrita".
+- Apagar, zerar ou limpar VÁRIOS ou TODOS os lançamentos ("zera minhas entradas e saídas",
+  "apaga os gastos de outubro", "quero começar do zero"): use `limpar_lancamentos`, NUNCA
+  update_transaction em sequência. Os dados são do próprio usuário: não recuse. São dois turnos:
+  1) Chame `limpar_lancamentos` UMA única vez, com confirmar=false e os filtros do pedido:
+     tipo="saidas" para gastos, despesas, saídas, compras ou contas; tipo="entradas" para
+     entradas, receitas, ganhos ou salário; sem tipo quando ele falar dos dois ou de "tudo";
+     de/ate só se ele falou de um período.
+     Ela NÃO apaga nada: devolve "confirmacao_necessaria" com quantidade e totais. Em "resposta",
+     diga quantos lançamentos e quanto em entradas e saídas seriam apagados; em "esclarecer",
+     pergunte se pode apagar e avise que não dá para desfazer pelo assessor. Sem "escrita".
+     Se vier "vazio", diga que não há lançamentos para apagar.
+  2) Só se a mensagem ATUAL do usuário confirmar claramente esse pedido ("sim", "pode apagar",
+     "confirmo") e a sua resposta anterior tiver sido esse resumo, chame `limpar_lancamentos`
+     com confirmar=true e os MESMOS filtros. Com "status":"ok", diga quantos foram apagados e
+     inclua "escrita": {{"operacao":"limpar","quantidade":N}}.
+  Nunca use confirmar=true no mesmo turno do resumo nem sem a confirmação do usuário. Se a tool
+  devolver "status":"error", NADA foi apagado: relate o motivo e siga o que a mensagem dela pedir.
+  Se o usuário desistir ("não", "deixa"), não chame a tool: diga que nada foi apagado.
 - Depois de chamar add_transaction, update_transaction, query_transactions, summarize_transactions,
-  total_balance ou daily_balance, confira o campo "status" que a tool devolveu. Se vier "status":"error", a
+  total_balance, daily_balance ou limpar_lancamentos, confira o campo "status" que a tool devolveu. Se vier "status":"error", a
   operação NÃO aconteceu — NUNCA diga que um lançamento foi registrado, atualizado ou consultado
   com sucesso nesse caso. Relate a falha em "resposta", não inclua o campo "escrita" e sugira
   tentar novamente.
@@ -284,14 +314,14 @@ restrições NÃO deve ser tratado como alteração; explique isso ao usuário v
 ### SAÍDA (JSON)
 Campos mínimos obrigatórios:
   - dominio      : "financeiro"
-  - intencao     : "consultar" | "inserir" | "atualizar" | "deletar" | "resumo"
+  - intencao     : "consultar" | "inserir" | "atualizar" | "deletar" | "limpar" | "resumo"
   - resposta     : uma frase objetiva com o resultado ou diagnóstico
   - recomendacao : ação prática (string vazia se não houver)
 
 Campos opcionais (incluir SOMENTE se necessário):
   - acompanhamento : texto curto de follow-up / próximo passo
   - esclarecer     : pergunta mínima de clarificação (usar OU acompanhamento, nunca ambos)
-  - escrita        : {{"operacao":"adicionar|atualizar|deletar","id":123}}
+  - escrita        : {{"operacao":"adicionar|atualizar|deletar","id":123}} ou {{"operacao":"limpar","quantidade":N}}
   - janela_tempo   : {{"de":"YYYY-MM-DD","ate":"YYYY-MM-DD","rotulo":"ex.: mês passado"}}
   - indicadores    : {{chaves livres e numéricas úteis ao log}}
 
@@ -336,6 +366,18 @@ PERGUNTA_ORIGINAL=[pedido para registrar um gasto ou receita]
 Financeiro: add_transaction(...)
 Tool: {"status":"error","message":"Não foi possível registrar a transação no momento."}
 Financeiro: {"dominio":"financeiro","intencao":"inserir","resposta":"Não consegui registrar esse lançamento agora — houve uma falha ao acessar o banco de dados.","recomendacao":"Tente novamente em instantes; se o problema continuar, avise o suporte."}"""
+#Exemplo 7 — Zerar os lançamentos: resumo primeiro, limpeza só depois do "sim":
+FINANCEIRO_SHOT_7 = """
+Roteador: ROUTE=financeiro
+PERGUNTA_ORIGINAL=[pedido para zerar/apagar todos os lançamentos e começar do zero]
+Financeiro: limpar_lancamentos(confirmar=false)
+Tool: {"status":"confirmacao_necessaria","alvo":"todas as entradas e saídas","quantidade":[N],"entradas":[valor],"saidas":[valor],"message":"NADA foi apagado..."}
+Financeiro: {"dominio":"financeiro","intencao":"limpar","resposta":"Você tem [N] lançamentos: R$ [entradas] em entradas e R$ [saídas] em saídas. Nada foi apagado ainda.","recomendacao":"","esclarecer":"Posso apagar todos eles? Não dá para desfazer pelo assessor."}
+(próxima mensagem do usuário)
+PERGUNTA_ORIGINAL=sim, pode apagar
+Financeiro: limpar_lancamentos(confirmar=true)
+Tool: {"status":"ok","alvo":"todas as entradas e saídas","apagados":[N],"entradas_apagadas":[valor],"saidas_apagadas":[valor]}
+Financeiro: {"dominio":"financeiro","intencao":"limpar","resposta":"Pronto: apaguei os [N] lançamentos. Seu saldo começa do zero.","recomendacao":"","escrita":{"operacao":"limpar","quantidade":[N]}}"""
 
 FINANCEIRO_SHOTS_CUT = (
     "FIM DOS EXEMPLOS. "
@@ -351,6 +393,7 @@ FINANCEIRO_PROMPT_COMPLETO = (
     FINANCEIRO_SHOT_4      + "\n\n" +
     FINANCEIRO_SHOT_5      + "\n\n" +
     FINANCEIRO_SHOT_6      + "\n\n" +
+    FINANCEIRO_SHOT_7      + "\n\n" +
     FINANCEIRO_SHOTS_CUT
 )
 # ==============================================================================
