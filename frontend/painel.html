@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#F6F7F9" media="(prefers-color-scheme: light)" />
+  <meta name="theme-color" content="#0B0E13" media="(prefers-color-scheme: dark)" />
+  <title>Painel financeiro · AssessorIA</title>
+  <script>try{var t=localStorage.getItem("assessoria_tema");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t;if(localStorage.getItem("assessoria_sidebar")==="oculta")document.documentElement.dataset.sidebar="oculta"}catch(e){}</script>
+  <script>/* a barra de endereço mostra só o domínio; o arquivo real e a busca ficam no history.state (ver ui.js) */(function(){try{var c=location.pathname,s=history.state;if(c==="/"){if(s&&s.arquivo&&s.arquivo!=="/"&&s.arquivo!=="/index.html"){document.documentElement.style.visibility="hidden";location.replace(s.arquivo+(s.busca||""))}return}history.replaceState({arquivo:c,busca:location.search},"","/"+location.hash)}catch(e){}})();</script>
+  <link rel="icon" href="favicon.ico?v=2" sizes="32x32" />
+  <link rel="icon" href="assets/favicon.svg?v=2" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="assets/apple-touch-icon.png?v=2" />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="assets/css/base.css" />
+  <link rel="stylesheet" href="assets/css/graficos.css" />
+  <link rel="stylesheet" href="assets/css/painel.css" />
+</head>
+<body data-page="painel">
+  <a class="skip-link" href="#conteudo">Pular para o painel</a>
+
+  <div class="app">
+    <aside class="sidebar" id="sidebar" aria-label="Menu lateral"></aside>
+    <div class="scrim" data-close-drawer></div>
+
+    <div class="main">
+      <header class="page-header">
+        <button class="icon-btn page-header__menu" type="button" data-open-drawer aria-label="Abrir menu lateral" title="Abrir menu lateral (Ctrl+\)" aria-controls="sidebar" aria-expanded="false">
+          <span class="only-mobile" data-icon="menu"></span>
+          <span class="only-desktop" data-icon="panel-left"></span>
+        </button>
+        <div class="page-header__titles">
+          <h1 class="page-header__title">Painel financeiro</h1>
+        </div>
+        <div class="page-header__actions">
+          <a class="btn btn--secondary btn--sm" href="index.html#nova" id="perguntar" title="Abrir uma conversa sobre este mês">
+            <span data-icon="message"></span><span class="only-desktop">Perguntar ao assessor</span>
+          </a>
+        </div>
+      </header>
+
+      <main class="page" id="conteudo" tabindex="-1">
+        <div class="page__inner painel" id="painel" aria-busy="true">
+
+          <!-- O filtro do painel: o mês. Tudo abaixo segue o mês escolhido. -->
+          <section class="periodo card" aria-label="Mês do painel">
+            <div class="periodo__mes">
+              <button class="icon-btn" type="button" id="mes-anterior" aria-label="Mês anterior" title="Mês anterior" disabled>
+                <span data-icon="chevron-left"></span>
+              </button>
+              <div class="periodo__textos">
+                <span class="periodo__rotulo">Mês</span>
+                <h2 class="periodo__valor" id="mes-valor" aria-live="polite">—</h2>
+              </div>
+              <button class="icon-btn" type="button" id="mes-seguinte" aria-label="Mês seguinte" title="Mês seguinte" disabled>
+                <span data-icon="chevron-right"></span>
+              </button>
+              <button class="btn btn--ghost btn--xs periodo__hoje" type="button" id="mes-atual" hidden>Voltar para este mês</button>
+            </div>
+            <div class="periodo__historico">
+              <span class="periodo__rotulo">Saldo de todo o histórico</span>
+              <span class="periodo__saldo" id="saldo-historico">—</span>
+            </div>
+          </section>
+
+          <div class="notice notice--danger painel__aviso" id="aviso" role="alert" hidden>
+            <span data-icon="alert-circle"></span>
+            <span id="aviso-texto"></span>
+            <button class="btn btn--secondary btn--xs" type="button" id="tentar-de-novo">Tentar de novo</button>
+          </div>
+
+          <div class="painel__conteudo">
+            <section class="resumo" aria-label="Números do mês">
+              <article class="card destaque">
+                <span class="destaque__rotulo" id="destaque-rotulo">Gastos do mês</span>
+                <span class="destaque__valor" id="destaque-valor">—</span>
+                <span class="variacao" id="variacao" hidden></span>
+                <div class="medidor" id="medidor" hidden>
+                  <div class="medidor__trilho" aria-hidden="true"><span class="medidor__barra" id="medidor-barra"></span></div>
+                  <span class="medidor__texto" id="medidor-texto"></span>
+                </div>
+                <ul class="destaque__notas" id="destaque-notas"></ul>
+              </article>
+
+              <article class="card numero">
+                <span class="numero__rotulo"><span data-icon="banknote"></span>Entradas</span>
+                <span class="numero__valor" id="entradas-valor">—</span>
+                <span class="numero__nota" id="entradas-nota">&nbsp;</span>
+              </article>
+
+              <article class="card numero">
+                <span class="numero__rotulo"><span data-icon="wallet"></span><span id="saldo-rotulo">Sobrou no mês</span></span>
+                <span class="numero__valor" id="saldo-valor">—</span>
+                <span class="numero__nota" id="saldo-nota">&nbsp;</span>
+              </article>
+            </section>
+
+            <section class="blocos">
+              <article class="card bloco" aria-labelledby="titulo-categorias">
+                <header class="bloco__topo">
+                  <h3 class="bloco__titulo" id="titulo-categorias">Onde você mais gastou</h3>
+                  <span class="bloco__sub" id="categorias-sub"></span>
+                </header>
+                <ol class="categorias" id="categorias"></ol>
+                <p class="bloco__dica" id="categorias-dica" hidden>Toque numa categoria para perguntar ao assessor sobre ela.</p>
+              </article>
+
+              <article class="card bloco" aria-labelledby="titulo-gastos">
+                <header class="bloco__topo">
+                  <h3 class="bloco__titulo" id="titulo-gastos">Maiores gastos</h3>
+                  <span class="bloco__sub" id="gastos-sub"></span>
+                </header>
+                <ol class="gastos" id="gastos"></ol>
+              </article>
+            </section>
+
+            <section class="painel__graficos" aria-label="Gráficos do mês">
+              <div class="painel__grafico" id="grafico-dia"></div>
+              <div class="painel__grafico" id="grafico-mes"></div>
+            </section>
+          </div>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <script src="assets/js/ui.js?v=4"></script>
+  <script src="assets/js/graficos.js"></script>
+  <script src="assets/js/painel.js"></script>
+</body>
+</html>

@@ -1,0 +1,188 @@
+/* =========================================================
+   Gráficos (assets/js/graficos.js): respostas do chat e painel
+   ========================================================= */
+/* ---- gráficos na resposta (assets/js/graficos.js) ----
+   Paleta conferida para daltonismo nos dois temas, com o verde da marca
+   primeiro (ficam no :root para o painel usar as mesmas). Texto nunca usa a cor da série: a cor fica na marca ao lado
+   (amostra, traço). --tinta é o texto escrito DENTRO de um bloco colorido,
+   o de maior contraste com aquela cor. */
+:root {
+  --serie-1: light-dark(#047857, #10B981);
+  --serie-2: light-dark(#F47230, #E76624);
+  --serie-3: light-dark(#257DE0, #338CED);
+  --serie-4: light-dark(#EE7FAC, #E24D8B);
+  --serie-5: light-dark(#F2A600, #D28E05);
+  --serie-6: light-dark(#6A4CE2, #9887EF);
+  --serie-demais: light-dark(#98A2B3, #5B6473);
+}
+.grafico {
+  position: relative;
+  max-width: 640px;
+  margin: 16px 0 0;
+  padding: 16px 18px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  background: var(--surface);
+}
+.grafico [hidden] { display: none !important; }
+.grafico__cor--1 { --cor: var(--serie-1); --tinta: light-dark(#FFFFFF, #0B0B0B); }
+.grafico__cor--2 { --cor: var(--serie-2); --tinta: #0B0B0B; }
+.grafico__cor--3 { --cor: var(--serie-3); --tinta: light-dark(#FFFFFF, #0B0B0B); }
+.grafico__cor--4 { --cor: var(--serie-4); --tinta: #0B0B0B; }
+.grafico__cor--5 { --cor: var(--serie-5); --tinta: #0B0B0B; }
+.grafico__cor--6 { --cor: var(--serie-6); --tinta: light-dark(#FFFFFF, #0B0B0B); }
+.grafico__cor--demais { --cor: var(--serie-demais); --tinta: light-dark(#0B0B0B, #FFFFFF); }
+
+.grafico__topo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px 20px;
+  margin-bottom: 14px;
+}
+.grafico__textos { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.grafico__titulo { font-size: var(--fs-sm); font-weight: 600; color: var(--text); }
+.grafico__sub { font-size: var(--fs-xs); color: var(--text-3); }
+.grafico__total { display: flex; flex-direction: column; align-items: flex-end; gap: 1px; }
+.grafico__total-rotulo { font-size: var(--fs-xs); color: var(--text-3); }
+.grafico__total-valor { font-size: var(--fs-lg); font-weight: 600; color: var(--text); line-height: 1.3; }
+
+.grafico__legenda { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 16px; }
+.grafico__legenda-item { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-xs); color: var(--text-2); }
+.grafico__legenda-valor { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
+.grafico__amostra { flex: none; width: 10px; height: 10px; border-radius: 3px; background: var(--cor); }
+.grafico__traco { flex: none; width: 12px; height: 2px; border-radius: 1px; background: var(--cor); }
+
+/* barras horizontais: nome, barra e valor na ponta, da maior para a menor */
+.hbarras { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.hbarras__item {
+  display: grid;
+  grid-template-columns: minmax(64px, 30%) minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  margin: 0 -8px;
+  padding: 5px 8px;
+  border-radius: var(--r-sm);
+  transition: background-color var(--dur-fast) var(--ease);
+}
+.hbarras__item:hover { background: var(--surface-2); }
+.hbarras__rotulo { font-size: var(--fs-sm); line-height: 1.35; color: var(--text-2); overflow-wrap: anywhere; }
+.hbarras__barras { display: grid; gap: 3px; min-width: 0; }
+.hbarras__linha { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.hbarras__barra {
+  flex: none;
+  width: calc((100% - 7rem) * var(--v, 0));
+  height: 12px;
+  border-radius: 0 4px 4px 0;   /* base reta, ponta arredondada */
+  background: var(--cor);
+  transform-origin: left center;
+}
+.hbarras__barras:has(.hbarras__linha + .hbarras__linha) .hbarras__barra { height: 9px; }
+.hbarras__valor { font-size: var(--fs-sm); color: var(--text); font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+/* colunas: linha do tempo, com eixo e grade finos */
+.colunas { position: relative; height: 220px; border-radius: var(--r-sm); outline: none; touch-action: pan-y; }
+.colunas:focus-visible { box-shadow: 0 0 0 3px var(--focus); }
+.colunas__svg { display: block; overflow: visible; }
+.colunas__grade { stroke: var(--border); stroke-width: 1; }
+.colunas__base { stroke: var(--border-strong); stroke-width: 1; }
+.colunas__marca,
+.colunas__rotulo { font-size: 12px; fill: var(--text-3); font-variant-numeric: tabular-nums; }
+.colunas__destaque { font-size: 12px; font-weight: 600; fill: var(--text); font-variant-numeric: tabular-nums; }
+.colunas__coluna { fill: var(--cor); }
+.colunas__coluna.is-entrando {
+  transform-box: fill-box;
+  transform-origin: center bottom;
+  animation: crescer-y 480ms var(--ease-out) backwards;
+}
+.colunas__realce { fill: var(--surface-2); pointer-events: none; transition: opacity var(--dur-fast) var(--ease); }
+
+/* participação: uma barra alta, uma parte por categoria */
+.part__barra { display: flex; gap: 2px; height: 28px; transform-origin: left center; }
+.part__bloco {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  padding: 0 6px;
+  border-radius: 4px;
+  background: var(--cor);
+  color: var(--tinta);
+  outline: none;
+  transition: filter var(--dur-fast) var(--ease);
+}
+.part__bloco:hover { filter: brightness(1.08); }
+.part__bloco:focus-visible { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--brand); }
+.part__pct { font-size: var(--fs-xs); font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.part__legenda { margin-top: 12px; }
+
+/* tabela: todos os números, inclusive os que o gráfico não escreve */
+.grafico__tabela { max-height: 320px; overflow: auto; border: 1px solid var(--border); border-radius: var(--r-sm); }
+.grafico__tabela table { width: 100%; border-collapse: collapse; font-size: var(--fs-sm); }
+.grafico__tabela th,
+.grafico__tabela td { padding: 7px 12px; text-align: left; border-bottom: 1px solid var(--border); }
+.grafico__tabela thead th {
+  position: sticky;
+  top: 0;
+  background: var(--surface-2);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  color: var(--text-2);
+}
+.grafico__tabela tbody th { font-weight: 400; color: var(--text-2); }
+.grafico__tabela .num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.grafico__tabela tfoot th,
+.grafico__tabela tfoot td { position: sticky; bottom: 0; border-bottom: 0; background: var(--surface-2); font-weight: 600; }
+
+.grafico__rodape {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 8px;
+  margin: 10px -8px 0;
+}
+.grafico__rodape .btn { color: var(--text-3); }
+.grafico__rodape .btn:hover:not(:disabled) { color: var(--text); }
+.grafico__fonte { padding: 0 8px; font-size: var(--fs-xs); color: var(--text-3); }
+
+/* dica: o valor em destaque, o nome depois */
+.grafico__dica {
+  position: absolute;
+  z-index: 5;
+  min-width: 112px;
+  max-width: 240px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  background: var(--surface);
+  box-shadow: var(--shadow-md);
+  font-size: var(--fs-xs);
+  pointer-events: none;
+}
+.grafico__dica-titulo { margin-bottom: 4px; color: var(--text-2); }
+.grafico__dica-linha { display: flex; align-items: center; gap: 6px; }
+.grafico__dica-linha + .grafico__dica-linha { margin-top: 2px; }
+.grafico__dica-linha strong { font-size: var(--fs-sm); font-weight: 600; color: var(--text); font-variant-numeric: tabular-nums; }
+.grafico__dica-nome { color: var(--text-3); }
+
+/* as barras crescem a partir da base quando a resposta chega */
+.msg--assistant.is-nova .hbarras__barra {
+  animation: crescer-x 480ms var(--ease-out) backwards;
+  animation-delay: calc(var(--i, 0) * 40ms + 160ms);
+}
+.msg--assistant.is-nova .part__barra { animation: crescer-x 520ms var(--ease-out) 160ms backwards; }
+@keyframes crescer-x { from { transform: scaleX(0); } }
+@keyframes crescer-y { from { transform: scaleY(0); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .msg--assistant.is-nova .hbarras__barra,
+  .msg--assistant.is-nova .part__barra { animation: none; }
+}
+
+@media (max-width: 640px) {
+  .grafico { padding: 14px 14px 8px; }
+  /* em tela estreita, o nome sobe e a barra ganha a linha inteira */
+  .hbarras__item { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+}
