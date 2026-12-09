@@ -25,7 +25,6 @@ from app.prompts import (
     com_contexto_temporal,
 )
 from app.tools.agenda import TOOLS_AGENDA
-from app.tools.calendario_google import TOOLS_GOOGLE
 from app.tools.faq import faq_retriever
 from app.tools.financeiro import TOOLS
 from app.tools.memoria import TOOLS_MEMORIA
@@ -80,7 +79,7 @@ financeiro_agent = create_agent(
 )
 agenda_agent = create_agent(
     model=llm_especialista,
-    tools=TOOLS_AGENDA + TOOLS_QUADRO + TOOLS_GOOGLE + TOOLS_MEMORIA,
+    tools=TOOLS_AGENDA + TOOLS_QUADRO + TOOLS_MEMORIA,
     middleware=[_prompt_com_data(AGENDA_PROMPT_COMPLETO)],
 )
 faq_agent = create_agent(

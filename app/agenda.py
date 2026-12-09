@@ -15,6 +15,9 @@ dia seguinte ao último (fim exclusivo, como no Google Agenda).
 
 Cancelar não apaga: marca cancelado_em. A tela oferece "Desfazer", e quem
 lê a agenda (query_events, o quadro do dia) ignora os cancelados.
+
+Google Agenda: este módulo só marca o que mudou (google_pendente). Quem
+leva para o Google, e traz de lá, é app/google_agenda.py.
 """
 from __future__ import annotations
 
@@ -39,7 +42,12 @@ ALTER TABLE events ADD COLUMN IF NOT EXISTS cor           TEXT;
 ALTER TABLE events ADD COLUMN IF NOT EXISTS origem        TEXT NOT NULL DEFAULT 'chat';
 ALTER TABLE events ADD COLUMN IF NOT EXISTS atualizado_em TIMESTAMPTZ;
 ALTER TABLE events ADD COLUMN IF NOT EXISTS cancelado_em  TIMESTAMPTZ;
+ALTER TABLE events ADD COLUMN IF NOT EXISTS google_id     TEXT;
+ALTER TABLE events ADD COLUMN IF NOT EXISTS google_pendente BOOLEAN NOT NULL DEFAULT FALSE;
 """
+# google_id: a cópia do evento no Google Agenda. google_pendente: mudou aqui e
+# ainda não foi para lá; toda escrita abaixo liga, e app/google_agenda.py
+# desliga depois de empurrar (o evento inteiro, no estado em que estiver).
 # Filtro para quem lê a agenda: cancelado não aparece.
 ATIVO = "cancelado_em IS NULL"
 
@@ -117,7 +125,7 @@ def normalizar(inicio: datetime, fim: datetime | None, dia_inteiro: bool) -> tup
 
 _CAMPOS = """
     id, title, start_time, end_time, location, notes, source_text,
-    dia_inteiro, cor, origem, recorded_at, atualizado_em, cancelado_em
+    dia_inteiro, cor, origem, recorded_at, atualizado_em, cancelado_em, google_id
 """
 
 
@@ -139,15 +147,20 @@ def evento(linha: dict) -> dict:
         # o pedido original só interessa para o que veio da conversa
         "pedido": linha.get("source_text") if linha.get("origem", "chat") == "chat" else None,
         "criado_em": linha["recorded_at"].astimezone(FUSO).isoformat() if linha.get("recorded_at") else None,
+        "google_id": linha.get("google_id"),
     }
 
 
-def listar(de: date, ate: date) -> list[dict]:
-    """Eventos que tocam os dias locais de `de` a `ate` (inclusive), em ordem."""
+def conferir_periodo(de: date, ate: date) -> None:
     if ate < de:
         raise EventoInvalido("O fim do período vem antes do início.")
     if (ate - de).days > MAX_DIAS_NA_LEITURA:
         raise EventoInvalido(f"Peça no máximo {MAX_DIAS_NA_LEITURA} dias de cada vez.")
+
+
+def listar(de: date, ate: date) -> list[dict]:
+    """Eventos que tocam os dias locais de `de` a `ate` (inclusive), em ordem."""
+    conferir_periodo(de, ate)
     garantir_colunas()
     inicio = para_banco(datetime.combine(de, time()))
     fim = para_banco(datetime.combine(ate + timedelta(days=1), time()))
@@ -189,8 +202,8 @@ def inserir(cur, dados: dict, origem: str = "agenda") -> dict:
     cur.execute(
         f"""
         INSERT INTO events (title, start_time, end_time, location, notes, source_text,
-                            dia_inteiro, cor, origem)
-        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
+                            dia_inteiro, cor, origem, google_pendente)
+        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, TRUE)
         RETURNING {_CAMPOS};
         """,
         (dados["titulo"].strip(), inicio, fim, dados.get("local"), dados.get("notas"),
@@ -229,7 +242,7 @@ def atualizar(cur, evento_id: int, mudancas: dict) -> dict:
             valores.append(valor)
     if not sets:
         return evento(atual)
-    sets.append("atualizado_em = NOW()")
+    sets += ["atualizado_em = NOW()", "google_pendente = TRUE"]
     cur.execute(
         f"UPDATE events SET {', '.join(sets)} WHERE id = %s RETURNING {_CAMPOS};",
         (*valores, evento_id),
@@ -240,7 +253,8 @@ def atualizar(cur, evento_id: int, mudancas: dict) -> dict:
 def cancelar(cur, evento_id: int) -> dict:
     ler(cur, evento_id)
     cur.execute(
-        f"UPDATE events SET cancelado_em = NOW(), atualizado_em = NOW() WHERE id = %s RETURNING {_CAMPOS};",
+        f"UPDATE events SET cancelado_em = NOW(), atualizado_em = NOW(), google_pendente = TRUE"
+        f" WHERE id = %s RETURNING {_CAMPOS};",
         (evento_id,),
     )
     return evento(cur.fetchone())
@@ -249,7 +263,8 @@ def cancelar(cur, evento_id: int) -> dict:
 def restaurar(cur, evento_id: int) -> dict:
     ler(cur, evento_id, incluir_cancelado=True)
     cur.execute(
-        f"UPDATE events SET cancelado_em = NULL, atualizado_em = NOW() WHERE id = %s RETURNING {_CAMPOS};",
+        f"UPDATE events SET cancelado_em = NULL, atualizado_em = NOW(), google_pendente = TRUE"
+        f" WHERE id = %s RETURNING {_CAMPOS};",
         (evento_id,),
     )
     return evento(cur.fetchone())

@@ -668,6 +668,63 @@ body.esticando-ev, body.esticando-ev * { cursor: ns-resize !important; }
 .detalhe__notas { white-space: pre-wrap; overflow-wrap: anywhere; color: var(--text); }
 .detalhe__pedido { display: block; margin-top: 2px; color: var(--text-3); font-style: italic; overflow-wrap: anywhere; }
 
+.detalhe__link { color: var(--brand-text); font-weight: 500; text-decoration: none; }
+.detalhe__link:hover { text-decoration: underline; }
+
+/* =========================================================
+   Google Agenda: o botão do topo, a marca nos eventos de lá e a janela
+   ========================================================= */
+.google-botao__icone { position: relative; display: inline-flex; }
+.google-botao__ponto {
+  position: absolute;
+  right: -3px;
+  bottom: -2px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--border-strong);
+  box-shadow: 0 0 0 2px var(--surface);
+}
+.google-botao__ponto[data-situacao="ok"] { background: var(--ok); }
+.google-botao__ponto[data-situacao="atencao"] { background: var(--warn); }
+
+/* um "G" discreto antes do título: o evento mora no Google Agenda */
+.fonte-google {
+  display: inline-grid;
+  place-items: center;
+  width: 13px;
+  height: 13px;
+  margin-right: 4px;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--ev, var(--text-3)) 32%, transparent);
+  color: var(--text);
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 1;
+  vertical-align: 1px;
+}
+
+.modal--google { width: min(470px, calc(100vw - 32px)); }
+.google { gap: 14px; font-size: var(--fs-sm); line-height: 1.55; color: var(--text-2); }
+.google p { margin: 0; }
+.google strong { color: var(--text); font-weight: 600; }
+.google__conta {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+.google__conta [data-icon], .google__conta svg { flex-shrink: 0; color: var(--ok); }
+.google__dados { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 16px; margin: 0; }
+.google__dados dt { color: var(--text-3); }
+.google__dados dd { margin: 0; color: var(--text); overflow-wrap: anywhere; }
+.google__lista { display: grid; gap: 4px; margin: 0; padding-left: 18px; }
+
 /* =========================================================
    Janela de criar e editar (o .modal vem de base.css)
    ========================================================= */

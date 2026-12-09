@@ -21,7 +21,7 @@ from zoneinfo import ZoneInfo
 
 from psycopg2.extras import RealDictCursor
 
-from app import agenda
+from app import agenda, google_agenda
 from app.infra.db import get_conn
 
 FUSO = ZoneInfo("America/Sao_Paulo")
@@ -149,15 +149,17 @@ def ler_dia(dia: date) -> dict:
 
 
 def compromissos_do_dia(dia: date) -> list[dict]:
-    """Eventos da agenda (tabela events, a mesma do chat) no dia local.
-    Cancelados ficam de fora; os de dia inteiro vêm primeiro, sem hora."""
+    """Eventos da agenda (tabela events, a mesma do chat) no dia local, mais os
+    do Google Agenda se estiver conectado. Cancelados ficam de fora; os de dia
+    inteiro vêm primeiro, sem hora."""
     agenda.garantir_colunas()
+    leitura = google_agenda.iniciar_leitura(dia, dia)
     conn = get_conn()
     try:
         with conn, conn.cursor(cursor_factory=RealDictCursor) as cur:
             cur.execute(
                 """
-                SELECT id, title, start_time, end_time, location, dia_inteiro
+                SELECT id, title, start_time, end_time, location, dia_inteiro, google_id
                 FROM events
                 WHERE cancelado_em IS NULL
                   AND start_time < ((%(dia)s::date + 1) AT TIME ZONE 'America/Sao_Paulo')
@@ -170,7 +172,7 @@ def compromissos_do_dia(dia: date) -> list[dict]:
             linhas = cur.fetchall()
     finally:
         conn.close()
-    return [
+    locais = [
         {
             "id": linha["id"],
             "titulo": linha["title"],
@@ -180,6 +182,23 @@ def compromissos_do_dia(dia: date) -> list[dict]:
         }
         for linha in linhas
     ]
+    # Google: fora do ar não derruba o quadro (a agenda daqui continua)
+    do_google, _ = google_agenda.terminar_leitura(leitura, espera=6.0)
+    copias = {linha["google_id"] for linha in linhas if linha["google_id"]}
+    iguais = {(c["titulo"].strip().lower(), c["inicio"]) for c in locais}
+    extras = []
+    for ev in do_google:
+        inicio = "Dia todo" if ev["dia_inteiro"] else ev["inicio"][11:16]
+        if ev["google_id"] in copias or (ev["titulo"].strip().lower(), inicio) in iguais:
+            continue
+        extras.append({
+            "id": ev["id"], "titulo": ev["titulo"], "inicio": inicio,
+            "fim": None if ev["dia_inteiro"] or ev["sem_fim"] or ev["fim"][:10] != ev["inicio"][:10] else ev["fim"][11:16],
+            "local": ev["local"], "google": True,
+        })
+    if not extras:
+        return locais
+    return sorted(locais + extras, key=lambda c: (c["inicio"] != "Dia todo", c["inicio"]))
 
 
 # ---------------------------------------------------------------- escritas

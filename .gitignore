@@ -4,7 +4,7 @@
 !.env.example
 
 # Google Calendar MCP (Etapa 5.2) — credenciais e token pessoal, nunca versionar
-gcp-oauth.keys.json
+gcp-oauth.keys*.json
 google-calendar.token.json
 
 # Python

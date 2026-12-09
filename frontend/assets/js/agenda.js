@@ -8,6 +8,9 @@
    - Clicar num evento abre o detalhe; de lá, editar ou excluir.
    - Arrastar um evento muda o dia/horário; puxar a borda de baixo
      muda o fim. Excluir tem "Desfazer".
+   - Com o Google Agenda conectado, os eventos de lá vêm junto (id
+     "g:...", com um "G" antes do título) e os daqui vão para lá. Os do
+     Google que têm convidados ou são de outra pessoa só se leem aqui.
 
    Horários: tudo aqui é o relógio de parede de Brasília, como a API
    devolve ("2026-12-16T14:00"); as datas do JS são só portadoras
@@ -16,7 +19,7 @@
 (() => {
   'use strict';
 
-  const { api, icon, escapar, toast, pintarIcones, parametros, gravarParametros, reduzirMovimento } = window.UI;
+  const { api, icon, escapar, toast, pintarIcones, parametros, gravarParametros, reduzirMovimento, confirmar } = window.UI;
   const $ = (seletor, raiz = document) => raiz.querySelector(seletor);
 
   const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho',
@@ -87,6 +90,7 @@
     conhecidos: new Map(), // id -> evento (visível ou da lista de próximos)
     pedido: 0,
     aberto: null,          // id do evento no detalhe
+    google: { conectado: false },   // situação que veio com a última leitura
   };
 
   const corpoCal = $('#cal-corpo');
@@ -100,6 +104,15 @@
     estado.conhecidos.set(pronto.id, pronto);
     return pronto;
   }
+  // ids: número (daqui) ou "g:..." (do Google Agenda)
+  const idDe = (valor) => (/^\d+$/.test(String(valor)) ? Number(valor) : String(valor));
+  const doGoogle = (ev) => ev.origem === 'google';
+  const soLeitura = (ev) => doGoogle(ev) && !ev.editavel;
+  const caminhoDe = (ev) => (doGoogle(ev)
+    ? `/agenda/google/${encodeURIComponent(String(ev.id).slice(2))}`
+    : `/agenda/eventos/${ev.id}`);
+  const marcaGoogle = (ev) => (doGoogle(ev) ? '<span class="fonte-google" title="Do Google Agenda" aria-hidden="true">G</span>' : '');
+
   // No mês, evento que atravessa a meia-noite vira faixa, como os de dia inteiro.
   const ehFaixa = (ev) => ev.dia_inteiro || diasEntre(ev.ini, somarMin(ev.ter, -1)) >= 1;
   const passou = (ev) => ev.ter <= agora();
@@ -212,6 +225,7 @@
       if (meu !== estado.pedido) return;
       estado.eventos = corpo.eventos.map(preparar);
       esconderAviso();
+      atualizarGoogle(corpo.google);
     } catch (erro) {
       if (meu !== estado.pedido) return;
       mostrarAviso(mensagem(erro));
@@ -305,7 +319,7 @@
         <button class="proximo" type="button" data-cor="${ev.cor}" data-proximo="${ev.id}">
           <span class="proximo__barra" aria-hidden="true"></span>
           <span class="proximo__texto">
-            <span class="proximo__titulo">${escapar(ev.titulo)}</span>
+            <span class="proximo__titulo">${marcaGoogle(ev)}${escapar(ev.titulo)}</span>
             <span class="proximo__quando">${quando}${ev.origem === 'chat' ? `<span title="Marcado pelo assessor">${icon('message')}</span>` : ''}</span>
           </span>
         </button>`);
@@ -379,6 +393,7 @@
     if (curto) classes.push('ev--curto');
     else if (alt >= 80) classes.push('ev--alto');
     if (passou(ev)) classes.push('is-passado');
+    if (soLeitura(ev)) classes.push('is-so-leitura');
     const local = !curto && alt >= 64 && ev.local ? `<span class="ev__local">${escapar(ev.local)}</span>` : '';
     // Sobrepostos: quem não é o último da fila fica mais largo e o seguinte
     // se deita por cima, deslocado (como no Google Agenda): os títulos leem melhor.
@@ -388,10 +403,10 @@
       <div class="${classes.join(' ')}" role="button" tabindex="0" data-ev="${ev.id}" data-cor="${ev.cor}"
         style="--top:${(s.a / 60) * px}px;--alt:${alt}px;--x:${x};--w:${w};--z:${s.col + 1}"
         aria-label="${escapar(rotuloAcessivel(ev))}">
-        <span class="ev__titulo">${escapar(ev.titulo)}</span>
+        <span class="ev__titulo">${marcaGoogle(ev)}${escapar(ev.titulo)}</span>
         <span class="ev__hora num">${curto ? hhmm(ev.ini) : textoHora(ev)}</span>
         ${local}
-        ${s.terminaAqui ? '<span class="ev__alca" data-alca aria-hidden="true"></span>' : ''}
+        ${s.terminaAqui && !soLeitura(ev) ? '<span class="ev__alca" data-alca aria-hidden="true"></span>' : ''}
       </div>`;
   }
 
@@ -423,7 +438,7 @@
     const hora = ev.dia_inteiro ? '' : `<span class="num">${hhmm(ev.ini)}</span>`;
     return `<div class="${classes.join(' ')}" role="button" tabindex="0" data-ev="${ev.id}" data-cor="${ev.cor}"
       style="--de:${f.c0 + 1};--ate:${f.c1 + 1};--linha:${linhaCss}" aria-label="${escapar(rotuloAcessivel(ev))}">
-      ${hora}<span class="faixa__titulo">${escapar(ev.titulo)}</span></div>`;
+      ${hora}<span class="faixa__titulo">${marcaGoogle(ev)}${escapar(ev.titulo)}</span></div>`;
   }
 
   let primeiraGrade = true;
@@ -571,7 +586,7 @@
           style="--de:${p.c + 1};--linha:${p.linha + 2}" aria-label="${escapar(rotuloAcessivel(ev))}">
           <span class="item__ponto" aria-hidden="true"></span>
           <span class="item__hora">${hhmm(ev.ini)}</span>
-          <span class="item__titulo">${escapar(ev.titulo)}</span>
+          <span class="item__titulo">${marcaGoogle(ev)}${escapar(ev.titulo)}</span>
         </div>`);
     }
     semana.forEach((dia, c) => {
@@ -608,9 +623,24 @@
     if (!ev) return;
     estado.aberto = id;
     ancoraDoDetalhe = ancora;
-    const origem = ev.origem === 'chat'
+    let origem = ev.origem === 'chat'
       ? `<div class="detalhe__linha"><span data-icon="message"></span><span>Marcado pelo assessor${ev.pedido ? `<q class="detalhe__pedido">${escapar(ev.pedido)}</q>` : ''}</span></div>`
       : `<div class="detalhe__linha"><span data-icon="calendar"></span><span>Criado na agenda</span></div>`;
+    if (doGoogle(ev)) {
+      const link = /^https:\/\//.test(ev.link || '')
+        ? ` · <a class="detalhe__link" href="${escapar(ev.link)}" target="_blank" rel="noopener">Abrir no Google</a>` : '';
+      origem = `<div class="detalhe__linha"><span data-icon="calendar"></span><span>Do Google Agenda${link}${ev.recorrente ? '<span class="detalhe__pedido">Repete: o que mudar aqui vale só para este dia.</span>' : ''}</span></div>`;
+      if (!ev.editavel) {
+        const motivo = ev.convidados
+          ? 'Tem convidados: mude pelo Google Agenda, que avisa todo mundo.'
+          : 'Não foi você que criou: só dá para mudar pelo Google Agenda.';
+        origem += `<div class="detalhe__linha"><span data-icon="lock"></span><span>${motivo}</span></div>`;
+      }
+    } else if (ev.google_id && estado.google.conectado) {
+      origem += '<div class="detalhe__linha"><span data-icon="check-circle"></span><span>Também no Google Agenda</span></div>';
+    }
+    $('#detalhe-editar').hidden = soLeitura(ev);
+    $('#detalhe-excluir').hidden = soLeitura(ev);
     $('#detalhe-corpo').innerHTML = `
       <div class="detalhe__topo" data-cor="${ev.cor}">
         <span class="detalhe__cor" aria-hidden="true"></span>
@@ -673,7 +703,7 @@
     if (mudancas.fim) ev.sem_fim = false;
     desenhar();
     try {
-      const novo = await chamar(`/agenda/eventos/${ev.id}`, { metodo: 'PATCH', corpo: mudancas });
+      const novo = await chamar(caminhoDe(ev), { metodo: 'PATCH', corpo: mudancas });
       const pronto = aplicarLocal(novo);
       desenhar();
       carregarProximos();
@@ -697,10 +727,10 @@
     estado.eventos = estado.eventos.filter((e) => e.id !== ev.id);
     desenhar();
     try {
-      await chamar(`/agenda/eventos/${ev.id}`, { metodo: 'DELETE' });
+      await chamar(caminhoDe(ev), { metodo: 'DELETE' });
       carregarProximos();
       toast({
-        titulo: 'Evento excluído',
+        titulo: doGoogle(ev) ? 'Excluído do Google Agenda' : 'Evento excluído',
         texto: ev.titulo,
         tipo: 'ok',
         duracao: 8000,
@@ -714,7 +744,7 @@
 
   async function restaurar(ev) {
     try {
-      const volta = await chamar(`/agenda/eventos/${ev.id}/restaurar`, { metodo: 'POST' });
+      const volta = await chamar(`${caminhoDe(ev)}/restaurar`, { metodo: 'POST' });
       aplicarLocal(volta);
       desenhar();
       carregarProximos();
@@ -883,7 +913,7 @@
     const eraEdicao = editando;
     try {
       const salvo = eraEdicao
-        ? await chamar(`/agenda/eventos/${eraEdicao.id}`, { metodo: 'PATCH', corpo })
+        ? await chamar(caminhoDe(eraEdicao), { metodo: 'PATCH', corpo })
         : await chamar('/agenda/eventos', { metodo: 'POST', corpo });
       const pronto = aplicarLocal(salvo);
       fecharModal();
@@ -966,8 +996,8 @@
     const coluna = evento.target.closest('.grade__dia');
 
     if (alvoEv) {
-      const ev = estado.conhecidos.get(Number(alvoEv.dataset.ev));
-      if (!ev) return;
+      const ev = estado.conhecidos.get(idDe(alvoEv.dataset.ev));
+      if (!ev || soLeitura(ev)) return;   // só leitura: o clique abre o detalhe
       const naGrade = alvoEv.classList.contains('ev');
       if (naGrade) {
         const colunas = colunasDaGrade();
@@ -1152,7 +1182,7 @@
 
     const alvoEv = evento.target.closest('[data-ev]');
     if (alvoEv) {
-      const id = Number(alvoEv.dataset.ev);
+      const id = idDe(alvoEv.dataset.ev);
       if (estado.aberto === id && !detalhe.hidden) fecharDetalhe();
       else abrirDetalhe(id, alvoEv);
       return;
@@ -1184,7 +1214,7 @@
     const alvoEv = evento.target.closest('[data-ev]');
     if (!alvoEv || (evento.key !== 'Enter' && evento.key !== ' ')) return;
     evento.preventDefault();
-    abrirDetalhe(Number(alvoEv.dataset.ev), alvoEv);
+    abrirDetalhe(idDe(alvoEv.dataset.ev), alvoEv);
   });
 
   $('#detalhe-fechar').addEventListener('click', () => fecharDetalhe({ devolverFoco: true }));
@@ -1224,7 +1254,7 @@
     if (evento.target.closest('[data-novo]')) { novoEvento(hoje()); return; }
     const item = evento.target.closest('[data-proximo]');
     if (!item) return;
-    const ev = estado.conhecidos.get(Number(item.dataset.proximo));
+    const ev = estado.conhecidos.get(idDe(item.dataset.proximo));
     if (!ev) return;
     const { de, ate } = periodo();
     if (ev.ini < de || ev.ini >= somarDias(ate, 1)) irPara(ev.ini);
@@ -1259,7 +1289,7 @@
   // atalhos (como no Google Agenda)
   document.addEventListener('keydown', (evento) => {
     if (evento.defaultPrevented || evento.ctrlKey || evento.metaKey || evento.altKey) return;
-    if (modal.open || interacao) return;
+    if (modal.open || janelaGoogle.open || interacao) return;
     if (evento.target.closest?.('input, textarea, select, [contenteditable="true"], .sidebar')) return;
     if (evento.key === 'Escape' && !detalhe.hidden) { fecharDetalhe({ devolverFoco: true }); return; }
     const acoes = {
@@ -1305,8 +1335,159 @@
     carregarProximos();
   });
 
+  /* ------------------------------------------------ Google Agenda */
+  const janelaGoogle = $('#google-janela');
+  let ultimoErroGoogle = null;
+
+  // O ponto no botão do topo: verde conectado, amarelo pedindo atenção.
+  function atualizarGoogle(info) {
+    estado.google = info || { conectado: false };
+    const situacao = !estado.google.conectado ? 'desligado'
+      : (estado.google.erro || estado.google.situacao === 'reconectar') ? 'atencao' : 'ok';
+    $('#google-ponto').dataset.situacao = situacao;
+    $('#google-botao-texto').textContent = situacao === 'desligado' ? 'Conectar Google' : 'Google Agenda';
+    $('#google-botao').title = estado.google.erro
+      || (estado.google.conectado ? `Google Agenda conectado${estado.google.email ? ` (${estado.google.email})` : ''}` : 'Conectar o Google Agenda');
+    // um aviso por problema novo, e não a cada leitura
+    if (estado.google.erro && estado.google.erro !== ultimoErroGoogle) {
+      toast({ titulo: 'Google Agenda', texto: estado.google.erro, tipo: 'erro' });
+    }
+    ultimoErroGoogle = estado.google.erro || null;
+  }
+
+  function quandoTexto(iso) {
+    if (!iso) return 'ainda não';
+    const d = lerData(iso.slice(0, 16));
+    const dia = mesmoDia(d, hoje()) ? 'hoje' : rotuloCurto(d);
+    return `${dia} às ${hhmm(d)}`;
+  }
+
+  function desenharGoogle(info) {
+    const corpo = $('#google-corpo');
+    const pe = $('#google-pe');
+    const fechar = '<button class="btn btn--secondary btn--sm" type="button" data-fechar-google>Fechar</button>';
+    const conectarBtn = (rotulo) => `<a class="btn btn--primary btn--sm" href="/google/conectar">${icon('calendar')}<span>${rotulo}</span></a>`;
+
+    if (!info.conectado) {
+      if (!info.credenciais) {
+        corpo.innerHTML = `<p>Para conectar, o app precisa do cliente OAuth do Google: o arquivo <strong>gcp-oauth.keys.json</strong>
+          na raiz do projeto (ou as variáveis GOOGLE_OAUTH_CLIENT_ID e GOOGLE_OAUTH_CLIENT_SECRET).</p>`;
+        pe.innerHTML = `<span class="modal__espaco"></span>${fechar}`;
+      } else if (!info.pode_conectar) {
+        corpo.innerHTML = `<p>A conexão se faz pelo app rodando no seu computador: o login do Google só volta para lá.</p>
+          <ol class="google__lista">
+            <li>Abra <strong>http://127.0.0.1:8000</strong> na sua máquina.</li>
+            <li>Na Agenda, clique em <strong>Conectar Google</strong> e faça o login.</li>
+            <li>Pronto: a conexão fica guardada no banco e vale aqui também.</li>
+          </ol>`;
+        pe.innerHTML = `<span class="modal__espaco"></span>${fechar}`;
+      } else {
+        corpo.innerHTML = `<p>Conecte sua conta e os eventos vão e vêm:</p>
+          <ul class="google__lista">
+            <li>o que você marca aqui, ou pede ao assessor, vai para o Google Agenda;</li>
+            <li>o que está no Google aparece aqui, com um <span class="fonte-google" aria-hidden="true">G</span> antes do título;</li>
+            <li>o assessor vê os dois quando você pergunta o que tem no dia.</li>
+          </ul>
+          <p>O login é na página do Google. A permissão fica guardada no banco do app e vale também no Render.</p>`;
+        pe.innerHTML = `<span class="modal__espaco"></span><button class="btn btn--secondary btn--sm" type="button" data-fechar-google>Agora não</button>${conectarBtn('Conectar conta Google')}`;
+      }
+      pintarIcones(janelaGoogle);
+      return;
+    }
+
+    const reconectar = info.situacao === 'reconectar';
+    const transporte = { mcp: 'MCP oficial do Google Calendar', rest: 'Google Calendar API' }[info.transporte]
+      || 'MCP oficial do Google Calendar (ou a Calendar API, se o MCP não estiver ligado)';
+    const pendentes = info.pendentes
+      ? `${info.pendentes} ${info.pendentes === 1 ? 'mudança esperando' : 'mudanças esperando'} envio` : 'Tudo enviado';
+    corpo.innerHTML = `
+      <div class="google__conta">${icon(reconectar ? 'alert-triangle' : 'check-circle')}
+        <span>${reconectar ? 'A permissão de' : 'Conectado como'} <strong>${escapar(info.email || 'sua conta Google')}</strong>${reconectar ? ' expirou' : ''}</span></div>
+      ${reconectar ? `<div class="notice notice--danger">${icon('alert-circle')}<span>O Google retirou a permissão (ou ela venceu).
+        Conecte de novo${info.pode_conectar ? '' : ' pelo app no seu computador'} para voltar a sincronizar.</span></div>` : ''}
+      ${info.ultimo_erro && !reconectar ? `<div class="notice notice--danger">${icon('alert-circle')}<span><strong>Último problema</strong>
+        (${escapar(quandoTexto(info.ultimo_erro_em))}): ${escapar(info.ultimo_erro)}</span></div>` : ''}
+      <dl class="google__dados">
+        <dt>Conectado</dt><dd>${escapar(quandoTexto(info.conectado_em))}</dd>
+        <dt>Último envio</dt><dd>${escapar(quandoTexto(info.ultimo_envio))}</dd>
+        <dt>Fila</dt><dd>${escapar(pendentes)}</dd>
+        <dt>Caminho</dt><dd>${escapar(transporte)}</dd>
+      </dl>`;
+    pe.innerHTML = `
+      <button class="btn btn--ghost btn--sm modal__excluir" type="button" id="google-desconectar">${icon('log-out')}<span>Desconectar</span></button>
+      <span class="modal__espaco"></span>
+      ${reconectar
+        ? (info.pode_conectar ? conectarBtn('Conectar de novo') : fechar)
+        : `<button class="btn btn--secondary btn--sm" type="button" id="google-sincronizar">${icon('refresh')}<span>Sincronizar agora</span></button>${fechar}`}`;
+    pintarIcones(janelaGoogle);
+  }
+
+  async function abrirGoogle() {
+    $('#google-corpo').innerHTML = '<p class="hint">Carregando…</p>';
+    $('#google-pe').innerHTML = '';
+    if (!janelaGoogle.open) janelaGoogle.showModal();
+    try {
+      desenharGoogle(await chamar('/google/estado'));
+    } catch (erro) {
+      $('#google-corpo').innerHTML = `<div class="notice notice--danger">${icon('alert-circle')}<span>${escapar(mensagem(erro))}</span></div>`;
+      $('#google-pe').innerHTML = '<span class="modal__espaco"></span><button class="btn btn--secondary btn--sm" type="button" data-fechar-google>Fechar</button>';
+    }
+  }
+
+  $('#google-botao').addEventListener('click', abrirGoogle);
+  janelaGoogle.addEventListener('click', async (evento) => {
+    if (evento.target === janelaGoogle || evento.target.closest('[data-fechar-google]')) { janelaGoogle.close(); return; }
+    const botao = evento.target.closest('button');
+    if (!botao) return;
+    if (botao.id === 'google-sincronizar') {
+      botao.disabled = true;
+      botao.classList.add('is-loading');
+      try {
+        const info = await chamar('/google/sincronizar', { metodo: 'POST' });
+        desenharGoogle(info);
+        const enviados = info.resultado?.enviados || 0;
+        toast({ titulo: 'Google Agenda', texto: enviados ? `${enviados} ${enviados === 1 ? 'evento enviado' : 'eventos enviados'}.` : 'Nada novo para enviar.', tipo: 'ok' });
+        carregar({ silencioso: true });
+      } catch (erro) {
+        toast({ titulo: 'Não consegui sincronizar', texto: mensagem(erro), tipo: 'erro' });
+        botao.disabled = false;
+        botao.classList.remove('is-loading');
+      }
+    } else if (botao.id === 'google-desconectar') {
+      const sim = await confirmar({
+        titulo: 'Desconectar o Google Agenda?',
+        texto: 'Os eventos param de ir e vir. O que já foi para o Google continua lá, e os eventos de lá saem desta tela.',
+        rotulo: 'Desconectar', icone: 'log-out',
+      });
+      if (!sim) return;
+      try {
+        desenharGoogle(await chamar('/google/desconectar', { metodo: 'POST' }));
+        toast({ titulo: 'Google Agenda desconectado', tipo: 'ok' });
+        carregar({ silencioso: true });
+        carregarProximos();
+      } catch (erro) {
+        toast({ titulo: 'Não consegui desconectar', texto: mensagem(erro), tipo: 'erro' });
+      }
+    }
+  });
+
+  // Volta do login do Google (/google/retorno -> agenda.html?google=...)
+  function avisoDaConexao() {
+    const p = parametros();
+    const resultado = p.get('google');
+    if (resultado === 'conectado') {
+      toast({ titulo: 'Google Agenda conectado', texto: 'Os próximos eventos daqui já estão indo para lá, e os de lá aparecem aqui.', tipo: 'ok', duracao: 7000 });
+      setTimeout(() => { carregar({ silencioso: true }); carregarProximos(); }, 5000);
+    } else if (resultado === 'erro') {
+      toast({ titulo: 'Não deu para conectar o Google Agenda', texto: p.get('motivo') || 'Tente de novo.', tipo: 'erro', duracao: 9000 });
+    } else if (resultado === 'fora') {
+      abrirGoogle();
+    }
+  }
+
   /* ------------------------------------------------ início */
   lerEstadoInicial();
+  avisoDaConexao();
   desenhar();
   carregar();
   carregarProximos();

@@ -1,12 +1,13 @@
-from datetime import date, datetime
+from concurrent.futures import ThreadPoolExecutor
+from datetime import date, datetime, timedelta
 from typing import Optional, List
 
 from langchain.tools import tool
 from langchain_core.runnables import RunnableConfig
 from psycopg2.extras import RealDictCursor
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
-from app import agenda
+from app import agenda, google_agenda
 
 # A conexão com o Postgres agora vem de um lugar só (antes era uma get_conn()
 # local, idêntica à de financeiro.py). A escrita usa a transação do turno, que
@@ -47,8 +48,11 @@ def add_event(
         return {"status": "error", "message": "Data ou hora inválida: use ISO 8601 com fuso (2026-09-24T15:00:00-03:00)."}
     try:
         agenda.garantir_colunas()
-        with transacao_do_turno(config).escrita(cursor_factory=RealDictCursor) as cur:
+        turno = transacao_do_turno(config)
+        with turno.escrita(cursor_factory=RealDictCursor) as cur:
             novo = agenda.inserir(cur, dados, origem="chat")
+        # a cópia no Google Agenda só sai se o juiz aprovar o turno
+        turno.ao_confirmar(google_agenda.agendar)
     except agenda.EventoInvalido as e:
         return {"status": "error", "message": str(e)}
     except Exception as e:
@@ -84,6 +88,20 @@ def _momento(texto: str) -> datetime:
     return datetime.fromisoformat(str(texto).strip().replace("Z", "+00:00"))
 
 
+_pool_google = ThreadPoolExecutor(max_workers=2, thread_name_prefix="agenda-google")
+
+
+def _ler_google(de: Optional[date], ate: Optional[date], texto: Optional[str], limite: int):
+    """Começa a ler o Google em paralelo com o banco. Sem datas (busca por
+    texto), olha de 30 dias atrás até um ano à frente."""
+    hoje = agenda.hoje()
+    de = de or (hoje - timedelta(days=30))
+    ate = ate or (de + timedelta(days=365) if not texto or de > hoje else hoje + timedelta(days=365))
+    if ate < de:
+        return None
+    return _pool_google.submit(google_agenda.buscar, de, ate, texto, limite)
+
+
 #############
 # NOVA TOOL #
 #############
@@ -104,8 +122,16 @@ def query_events(
     limit: int = 20,
 ) -> dict:
     """Consulta eventos ativos da agenda por texto e/ou datas locais, em ordem
-    cronológica. Horários em Brasília. Use ANTES de confirmar disponibilidade,
-    conflito, remarcar ou cancelar (o id vem daqui)."""
+    cronológica, com os do Google Agenda (id "g:..."). Horários em Brasília. Use
+    ANTES de confirmar disponibilidade, conflito, remarcar ou cancelar (o id vem daqui)."""
+    if date_local and (date_from_local or date_to_local):
+        return {"status": "error", "message": "Use date_local OU (date_from_local/date_to_local), não ambos."}
+    try:
+        de = date.fromisoformat((date_local or date_from_local)[:10]) if (date_local or date_from_local) else None
+        ate = date.fromisoformat((date_local or date_to_local)[:10]) if (date_local or date_to_local) else None
+    except ValueError:
+        return {"status": "error", "message": "Datas em YYYY-MM-DD."}
+    google = _ler_google(de, ate, text, limit)
     try:
         agenda.garantir_colunas()
         conn = get_conn()
@@ -114,9 +140,6 @@ def query_events(
         return {"status": "error", "message": "Não foi possível consultar a agenda no momento."}
     cur = conn.cursor()
     try:
-        if date_local and (date_from_local or date_to_local):
-            return {"status": "error", "message": "Use date_local OU (date_from_local/date_to_local), não ambos."}
-
         where_sql = f"WHERE e.{agenda.ATIVO}"
         params: dict = {"limit": limit}
 
@@ -153,7 +176,8 @@ def query_events(
                 e.notes,
                 e.source_text,
                 e.recorded_at,
-                e.dia_inteiro
+                e.dia_inteiro,
+                e.google_id
             FROM events e
             {where_sql}
             ORDER BY e.start_time ASC
@@ -163,6 +187,7 @@ def query_events(
         rows = cur.fetchall()
 
         results: List[dict] = []
+        copias = {r[9] for r in rows if r[9]}
         for r in rows:
             results.append({
                 "id": r[0],
@@ -176,7 +201,32 @@ def query_events(
                 **({"dia_inteiro": True} if r[8] else {}),
             })
 
+        aviso_google = None
+        try:
+            do_google = google.result(timeout=12) if google else None
+        except google_agenda.GoogleErro as e:
+            do_google, aviso_google = None, str(e)
+        except Exception as e:
+            print(f"[agenda] Google na consulta: {type(e).__name__}: {e}")
+            do_google, aviso_google = None, "Não consegui ler o Google Agenda agora; a lista mostra só a agenda do app."
+        iguais = {(r["title"].strip().lower(), r["start_time"]) for r in results}
+        for ev in do_google or []:
+            inicio = _com_fuso(ev["inicio"])
+            if ev["google_id"] in copias or (ev["titulo"].strip().lower(), inicio) in iguais:
+                continue
+            results.append({
+                "id": ev["id"], "title": ev["titulo"], "start_time": inicio,
+                "end_time": None if ev["sem_fim"] else _com_fuso(ev["fim"]),
+                "location": ev["local"], "notes": ev["notas"], "google": True,
+                **({"dia_inteiro": True} if ev["dia_inteiro"] else {}),
+                **({} if ev["editavel"] else {"so_pelo_google": True}),
+            })
+        results.sort(key=lambda r: r["start_time"])
+        results = results[:limit]
+
         resposta = {"status": "ok", "count": len(results), "results": results}
+        if aviso_google:
+            resposta["aviso"] = aviso_google
         if date_local:
             # O dia da semana sai daqui, e não da conta do modelo: ele erra
             # "16/12 é terça?" com frequência, e o juiz só aceita o que está
@@ -197,7 +247,8 @@ def query_events(
 
 
 class AlterarEventoArgs(BaseModel):
-    id: int = Field(..., description="id do evento (de query_events).")
+    model_config = ConfigDict(coerce_numbers_to_str=True)
+    id: str = Field(..., description='id do evento (de query_events): número, ou "g:..." se for do Google.')
     cancelar: bool = Field(default=False, description="true cancela o evento.")
     title: Optional[str] = Field(default=None, description="Novo título.")
     start_time: Optional[str] = Field(default=None, description="Novo início, ISO 8601 com fuso; sem end_time, mantém a duração.")
@@ -207,7 +258,7 @@ class AlterarEventoArgs(BaseModel):
 
 @tool("alterar_evento", args_schema=AlterarEventoArgs)
 def alterar_evento(
-    id: int, cancelar: bool = False, title: Optional[str] = None,
+    id: str, cancelar: bool = False, title: Optional[str] = None,
     start_time: Optional[str] = None, end_time: Optional[str] = None,
     location: Optional[str] = None, config: RunnableConfig = None,
 ) -> dict:
@@ -226,11 +277,20 @@ def alterar_evento(
         mudancas["local"] = location
     if not cancelar and not mudancas:
         return {"status": "error", "message": "Nada para mudar: diga o novo horário, título ou local, ou cancelar=true."}
+    id = str(id).strip()
+    if id.startswith("g:"):
+        return _alterar_no_google(id, mudancas, cancelar, config)
+    try:
+        id = int(id)
+    except ValueError:
+        return {"status": "error", "message": f"id inválido: {id}. Use o id que query_events devolveu."}
     try:
         agenda.garantir_colunas()
-        with transacao_do_turno(config).escrita(cursor_factory=RealDictCursor) as cur:
+        turno = transacao_do_turno(config)
+        with turno.escrita(cursor_factory=RealDictCursor) as cur:
             antes = agenda.evento(agenda.ler(cur, id))
             depois = agenda.cancelar(cur, id) if cancelar else agenda.atualizar(cur, id, mudancas)
+        turno.ao_confirmar(google_agenda.agendar)
     except agenda.EventoNaoEncontrado:
         return {"status": "error", "message": f"Não existe evento ativo com id {id}. Consulte a agenda de novo."}
     except agenda.EventoInvalido as e:
@@ -242,6 +302,31 @@ def alterar_evento(
         "status": "ok",
         "acao": "cancelado" if cancelar else "alterado",
         "id": id,
+        "antes": _resumo(antes),
+        "depois": None if cancelar else _resumo(depois),
+    }
+
+
+def _alterar_no_google(id: str, mudancas: dict, cancelar: bool, config: RunnableConfig) -> dict:
+    """Evento que só existe no Google Agenda: confere agora, muda lá depois
+    que o juiz aprovar o turno (como as escritas no banco)."""
+    try:
+        antes, depois, aplicar = google_agenda.preparar_mudanca(id, mudancas, cancelar)
+        transacao_do_turno(config).ao_confirmar(aplicar)
+    except (google_agenda.SomenteLeitura, google_agenda.NaoConectado, google_agenda.Reconectar) as e:
+        return {"status": "error", "message": str(e)}
+    except google_agenda.EventoNaoExiste:
+        return {"status": "error", "message": f"O evento {id} não existe mais no Google Agenda. Consulte de novo."}
+    except agenda.EventoInvalido as e:
+        return {"status": "error", "message": str(e)}
+    except Exception as e:
+        print(f"[agenda] alterar_evento no Google falhou: {type(e).__name__}: {e}")
+        return {"status": "error", "message": "Não consegui falar com o Google Agenda agora."}
+    return {
+        "status": "ok",
+        "acao": "cancelado" if cancelar else "alterado",
+        "id": id,
+        "google": True,
         "antes": _resumo(antes),
         "depois": None if cancelar else _resumo(depois),
     }

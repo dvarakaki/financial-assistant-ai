@@ -70,7 +70,7 @@ CREATE TABLE IF NOT EXISTS transactions_removidas (
 CREATE INDEX IF NOT EXISTS idx_transactions_removidas_em
   ON transactions_removidas (removido_em DESC);
 
--- Agenda (tela agenda.html e tools do assessor). As cinco últimas colunas
+-- Agenda (tela agenda.html e tools do assessor). As sete últimas colunas
 -- entram sozinhas na primeira chamada (app/agenda.py, garantir_colunas).
 -- Dia inteiro: start_time é a meia-noite do primeiro dia e end_time a do dia
 -- seguinte ao último. Cancelar não apaga: marca cancelado_em.
@@ -87,11 +87,26 @@ CREATE TABLE IF NOT EXISTS events (
   cor           TEXT,                            -- azul, verde, roxo, rosa, laranja, amarelo, cinza
   origem        TEXT NOT NULL DEFAULT 'chat',    -- chat (assessor) ou agenda (tela)
   atualizado_em TIMESTAMPTZ,
-  cancelado_em  TIMESTAMPTZ
+  cancelado_em  TIMESTAMPTZ,
+  google_id     TEXT,                            -- a cópia no Google Agenda
+  google_pendente BOOLEAN NOT NULL DEFAULT FALSE -- mudou aqui, ainda não foi para lá
 );
 
 CREATE INDEX IF NOT EXISTS idx_events_start_time
   ON events (start_time DESC);
+
+-- A conta do Google Agenda conectada (uma só). app/google_agenda.py cria
+-- esta tabela sozinho. situacao = 'reconectar' quando o Google recusa o token.
+CREATE TABLE IF NOT EXISTS google_conta (
+  id             SMALLINT PRIMARY KEY DEFAULT 1 CHECK (id = 1),
+  email          TEXT,
+  refresh_token  TEXT NOT NULL,
+  conectado_em   TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  situacao       TEXT NOT NULL DEFAULT 'ok',
+  ultimo_envio   TIMESTAMPTZ,
+  ultimo_erro    TEXT,
+  ultimo_erro_em TIMESTAMPTZ
+);
 
 -- Quadro do dia (tela quadro.html). app/quadro.py cria estas tabelas sozinho
 -- na primeira chamada; o texto aqui é o mesmo, para referência.

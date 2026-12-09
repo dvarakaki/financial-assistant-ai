@@ -44,6 +44,13 @@ services:
       - key: LANGSMITH_PROJECT
         value: assessor-aula
 
+      # Google Agenda (opcional): o mesmo cliente OAuth do gcp-oauth.keys.json.
+      # A conta é conectada pelo app local e fica no Postgres, que é o mesmo.
+      - key: GOOGLE_OAUTH_CLIENT_ID
+        sync: false
+      - key: GOOGLE_OAUTH_CLIENT_SECRET
+        sync: false
+
       # WhatsApp (opcional: sem elas só o webhook fica desligado)
       - key: WHATSAPP_TOKEN
         sync: false

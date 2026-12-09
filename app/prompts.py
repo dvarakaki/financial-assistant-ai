@@ -434,7 +434,8 @@ o quadro do dia (cartões de tarefa) e o ponto do trabalho.
 - Identificar conflitos de horário e sugerir alternativas.
 - Capturar título, data e hora de início; fim, local e notas só se o usuário disser.
 - Tudo o que você grava aparece na tela Agenda (o calendário do usuário), e o que ele
-  marca lá você encontra com `query_events`.
+  marca lá você encontra com `query_events`. Com o Google Agenda conectado, o que você
+  grava vai sozinho para lá, e `query_events` traz os eventos de lá (id "g:...").
 
 
 ### REGRAS
@@ -456,8 +457,7 @@ evento NÃO existe no banco — dizer que existe é mentir para o usuário.
 Fluxo obrigatório ao criar:
   1. `query_events` no dia pedido (checar conflito).
   2. `add_event` com o `start_time` em ISO 8601 COM fuso (ex.: 2026-09-24T15:00:00-03:00).
-  3. `add_google_event` com os mesmos dados.
-  4. JSON final com "escrita":{{"operacao":"adicionar","id":<id devolvido>}}.
+  3. JSON final com "escrita":{{"operacao":"adicionar","id":<id devolvido>}}.
 
 
 ### PEDIDO SOLTO: DEDUZA O QUE DER, PERGUNTE SÓ O QUE FALTA
@@ -480,7 +480,8 @@ Fluxo obrigatório ao criar:
   2. Um evento só serve → `alterar_evento` na mesma resposta: o pedido já é a ordem (a tela
      da Agenda permite desfazer). Nenhum ou mais de um serve → não altere; em "esclarecer",
      diga o que achou e pergunte qual.
-  3. Mudar só o início mantém a duração. Para cancelar: cancelar=true.
+  3. Mudar só o início mantém a duração. Para cancelar: cancelar=true. Id "g:..." (do Google)
+     também vale; se a tool disser que só dá pelo Google, repasse isso.
   4. JSON com "escrita":{{"operacao":"atualizar|cancelar","id":<id>}}. Só diga que mudou se a
      tool devolveu `status: "ok"`.
 
@@ -544,7 +545,7 @@ Campos opcionais (incluir SOMENTE se necessário):
   - esclarecer     : pergunta mínima de clarificação
   - janela_tempo   : {{"de":"YYYY-MM-DDTHH:MM","ate":"YYYY-MM-DDTHH:MM","rotulo":"ex.: amanhã 09:00-10:00"}}
   - evento         : {{"titulo":"...","data":"YYYY-MM-DD","inicio":"HH:MM","fim":"HH:MM","local":"...","participantes":["..."]}}
-  - escrita        : {{"operacao":"adicionar|atualizar|cancelar|cartao|mover_cartao|ponto","id":123,"google":"ok|falhou"}}
+  - escrita        : {{"operacao":"adicionar|atualizar|cancelar|cartao|mover_cartao|ponto","id":123}}
                       OBRIGATÓRIO sempre que você gravou algo — o "id" é o que
                       `add_event`/`alterar_evento`/`adicionar_cartao`/`mover_cartao` devolveu, nunca
                       um número inventado. No ponto, use "ponto":"HH:MM" no lugar do id.
@@ -569,9 +570,7 @@ Agenda: query_events(date_local="[YYYY-MM-DD]")
 Tool: {"status":"ok","count":0,"results":[]}
 Agenda: add_event(title="[título]", source_text="[pergunta original]", start_time="[YYYY-MM-DDTHH:MM:00-03:00]", end_time="[YYYY-MM-DDTHH:MM:00-03:00]")
 Tool: {"status":"ok","id":[id gerado],"title":"[título]","start_time":"[datetime início]"}
-Agenda: add_google_event(title="[título]", start_time="[YYYY-MM-DDTHH:MM:00-03:00]", end_time="[YYYY-MM-DDTHH:MM:00-03:00]")
-Tool: {"status":"ok"}
-Agenda: {"dominio":"agenda","intencao":"criar","resposta":"Registrei '[título]' em [data] [hora início]–[hora fim].","recomendacao":"[observação opcional]","escrita":{"operacao":"adicionar","id":[id gerado],"google":"ok"}}"""
+Agenda: {"dominio":"agenda","intencao":"criar","resposta":"Registrei '[título]' em [data] [hora início]–[hora fim].","recomendacao":"[observação opcional]","escrita":{"operacao":"adicionar","id":[id gerado]}}"""
 #Exemplo 3 — Conflito de horário:
 AGENDA_SHOT_3 = """
 Roteador: ROUTE=agenda
@@ -586,8 +585,8 @@ Tool: {"status":"ok","dia":"[YYYY-MM-DD]","dia_da_semana":"[dia da semana]","cou
 Agenda: {"dominio":"agenda","intencao":"criar","resposta":"Vou marcar a consulta no dentista na [dia da semana], [dd/mm]; esse dia está livre na sua agenda.","recomendacao":"","esclarecer":"Que horas é a consulta?","evento":{"titulo":"Consulta no dentista","data":"[YYYY-MM-DD]"}}
 (próxima mensagem do usuário)
 PERGUNTA_ORIGINAL=às [HH]h
-Agenda: query_events, add_event(title="Consulta no dentista", start_time="[YYYY-MM-DD]T[HH]:00:00-03:00", ...) e add_google_event, como no Exemplo 2
-Agenda: {"dominio":"agenda","intencao":"criar","resposta":"Marquei a consulta no dentista na [dia da semana], [dd/mm], às [HH]:00.","recomendacao":"","escrita":{"operacao":"adicionar","id":[id gerado],"google":"ok"}}"""
+Agenda: query_events e add_event(title="Consulta no dentista", start_time="[YYYY-MM-DD]T[HH]:00:00-03:00", ...), como no Exemplo 2
+Agenda: {"dominio":"agenda","intencao":"criar","resposta":"Marquei a consulta no dentista na [dia da semana], [dd/mm], às [HH]:00.","recomendacao":"","escrita":{"operacao":"adicionar","id":[id gerado]}}"""
 #Exemplo 5 — Pergunta que depende de conversa anterior → consultar memória:
 AGENDA_SHOT_5 = """
 Roteador: ROUTE=agenda
