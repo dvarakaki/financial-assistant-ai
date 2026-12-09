@@ -16,6 +16,9 @@
   const sessionIdEl = document.getElementById('session-id');
 
   let enviando = false;
+  let trocando = false;          // limpando a tela para outra conversa
+  let pedidoDeConversa = 0;      // só a troca de conversa mais recente vale
+  const historico = window.UI.historico;
 
   // Ao tentar de novo, o aviso de erro e a mensagem interrompida esmaecem
   // por cima da tentativa nova, que entra no lugar deles.
@@ -65,42 +68,134 @@
     });
   }
 
-  async function iniciarNovaSessao() {
-    if (enviando) return;
-    const anterior = sessionId;
-    const tinhaMensagens = lista.children.length > 0;
-
-    botoesNovaConversa(true);
-    const resumo = await encerrarSessaoAtual(anterior);
-
-    const id = gerarSessionId();
-    localStorage.setItem(SESSION_STORAGE_KEY, id);
-    // ATENÇÃO: reatribuir a variável é obrigatório. Gravar no localStorage só
-    // afeta o próximo carregamento da página; é `sessionId` que vai no corpo do
-    // POST /chat. Sem esta linha, o botão limpa a tela e mostra um id novo
-    // enquanto o servidor continua recebendo o id antigo.
+  // Troca a conversa em andamento.
+  // ATENÇÃO: reatribuir a variável é obrigatório. Gravar no localStorage só
+  // afeta o próximo carregamento da página; é `sessionId` que vai no corpo do
+  // POST /chat. Sem esta linha, a tela muda e mostra um id novo enquanto o
+  // servidor continua recebendo o id antigo.
+  function definirSessao(id) {
     sessionId = id;
+    try { localStorage.setItem(SESSION_STORAGE_KEY, id); } catch { /* vale só nesta página */ }
     exibirSessionId(id);
+    historico?.marcarAtual(id);
+  }
 
-    // a conversa antiga sai esmaecendo antes de a tela limpar
-    if (tinhaMensagens) {
+  // A conversa na tela sai esmaecendo e, depois, some de uma vez, sem que
+  // cada mensagem anime a própria saída.
+  async function limparTela(animarSaida) {
+    if (animarSaida) {
       await aoTerminar(animar(lista, 'sair'));
       lista.getAnimations().forEach((a) => a.cancel());
     }
-    // a conversa já saiu esmaecendo: aqui ela some de uma vez, sem que cada
-    // mensagem anime a própria saída
     listaAnimada?.disable();
     lista.innerHTML = '';
     requestAnimationFrame(() => listaAnimada?.enable());
+  }
+
+  // encerrarAnterior: false quando a conversa anterior acabou de ser apagada
+  // (não há o que resumir, e o aviso de "salva na memória" seria mentira).
+  async function iniciarNovaSessao({ encerrarAnterior = true } = {}) {
+    if (enviando) return;
+    pedidoDeConversa++;   // uma troca de conversa ainda carregando perde a vez
+    const anterior = sessionId;
+    const tinhaMensagens = lista.children.length > 0;
+
+    trocando = true;
+    botoesNovaConversa(true);
+    const resumo = encerrarAnterior ? await encerrarSessaoAtual(anterior) : null;
+
+    definirSessao(gerarSessionId());
+    await limparTela(tinhaMensagens);
     vazio.hidden = false;
     botoesNovaConversa(false);
+    trocando = false;
     inputPergunta.focus();
 
+    if (!encerrarAnterior) return;
     if (resumo) {
       toast({ tipo: 'ok', titulo: 'Conversa anterior salva na memória', texto: resumo, duracao: 7000 });
     } else if (tinhaMensagens) {
       toast({ titulo: 'Nova conversa iniciada' });
     }
+  }
+
+  /* ------------------------------------------------ histórico */
+  // As mensagens de uma conversa guardada no servidor. null = não deu para
+  // ler (rede, servidor); lista vazia = conversa nova, ainda sem mensagens.
+  async function buscarMensagens(id) {
+    try {
+      const resposta = await api(`/sessions/${encodeURIComponent(id)}/mensagens`);
+      if (!resposta.ok) return null;
+      const dados = await resposta.json();
+      return Array.isArray(dados.mensagens) ? dados.mensagens : [];
+    } catch (erro) {
+      console.warn('Não consegui ler a conversa:', erro);
+      return null;
+    }
+  }
+
+  // Põe na tela, de uma vez e sem a animação de cada resposta, as mensagens
+  // de uma conversa guardada. Entram ANTES do que já estiver na lista: quem
+  // escreveu enquanto a conversa carregava não vê a própria mensagem pular.
+  function mostrarMensagens(mensagens) {
+    if (!mensagens.length) return;
+    const fragmento = document.createDocumentFragment();
+    for (const msg of mensagens) fragmento.appendChild(mensagemDoHistorico(msg));
+    listaAnimada?.disable();
+    lista.prepend(fragmento);
+    requestAnimationFrame(() => listaAnimada?.enable());
+    vazio.hidden = true;
+    thread.scrollTop = thread.scrollHeight;
+    animar(lista, 'entrar');
+  }
+
+  // Clique numa conversa do menu lateral.
+  async function abrirConversa(id) {
+    if (!id) return;
+    if (id === sessionId) { inputPergunta.focus(); return; }
+    if (enviando) {
+      toast({ titulo: 'Espere a resposta terminar', texto: 'Depois disso você pode trocar de conversa.' });
+      return;
+    }
+
+    const pedido = ++pedidoDeConversa;
+    historico?.carregando(id, true);
+    const mensagens = await buscarMensagens(id);
+    historico?.carregando(id, false);
+    if (pedido !== pedidoDeConversa || enviando) return;
+    if (mensagens === null) {
+      toast({ tipo: 'erro', titulo: 'Não consegui abrir a conversa', texto: 'Verifique a conexão e tente de novo.' });
+      return;
+    }
+
+    // A conversa que sai é encerrada em segundo plano: o resumo dela vai
+    // para a memória de longo prazo, como no "Nova conversa", mas sem fazer
+    // a troca esperar o modelo. Sem mensagens novas, o servidor não chama
+    // o modelo (não há trecho aberto para resumir).
+    const anterior = sessionId;
+    const tinhaMensagens = lista.children.length > 0;
+    encerrarSessaoAtual(anterior);
+
+    trocando = true;
+    definirSessao(id);
+    await limparTela(tinhaMensagens);
+    trocando = false;
+    if (pedido !== pedidoDeConversa) return;
+    vazio.hidden = mensagens.length > 0;
+    mostrarMensagens(mensagens);
+    inputPergunta.focus();
+  }
+
+  // Ao abrir a página, a conversa em andamento volta para a tela. Antes,
+  // recarregar mostrava a tela vazia enquanto o servidor seguia na mesma
+  // conversa (e lembrando dela).
+  async function restaurarConversa() {
+    const id = sessionId;
+    vazio.hidden = true;
+    const mensagens = await buscarMensagens(id);
+    if (id !== sessionId) return;   // a pessoa já trocou de conversa
+    if (mensagens?.length) mostrarMensagens(mensagens);
+    else if (!lista.children.length) vazio.hidden = false;
   }
 
   function exibirSessionId(id) {
@@ -110,8 +205,14 @@
 
   let sessionId = obterOuCriarSessionId();
   exibirSessionId(sessionId);
+  historico?.marcarAtual(sessionId);
 
-  document.addEventListener('ui:nova-conversa', iniciarNovaSessao);
+  document.addEventListener('ui:nova-conversa', () => iniciarNovaSessao());
+  document.addEventListener('ui:abrir-conversa', (evento) => abrirConversa(evento.detail?.sessionId));
+  // A conversa aberta foi apagada pelo menu: a tela começa uma nova.
+  document.addEventListener('ui:conversa-apagada', (evento) => {
+    if (evento.detail?.sessionId === sessionId) iniciarNovaSessao({ encerrarAnterior: false });
+  });
 
   /* ------------------------------------------------ markdown simples */
   // O texto é escapado ANTES de qualquer substituição, então o único HTML que
@@ -182,8 +283,18 @@
   }
 
   /* ------------------------------------------------ mensagens */
-  function horaAgora() {
-    return new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+  // Hora da mensagem: só "14:30" se for de hoje; "05/12, 14:30" se não.
+  // `em` vem do histórico (texto ISO); sem ele, vale agora. null = hora
+  // desconhecida (mensagens gravadas antes do histórico existir): sem hora.
+  function marcaDeTempo(em = new Date()) {
+    if (em === null) return '';
+    const data = new Date(em);
+    if (Number.isNaN(data.getTime())) return '';
+    const deHoje = data.toDateString() === new Date().toDateString();
+    const texto = deHoje
+      ? data.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
+      : data.toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+    return `<time class="msg__time" datetime="${data.toISOString()}">${texto}</time>`;
   }
 
   function rolarParaFinal() {
@@ -191,31 +302,32 @@
     thread.scrollTo({ top: thread.scrollHeight, behavior: suave ? 'smooth' : 'auto' });
   }
 
-  function mensagemUsuario(texto) {
+  function mensagemUsuario(texto, em) {
     const el = document.createElement('article');
     el.className = 'msg msg--user';
     el.innerHTML = `
       <span class="sr-only">Você disse:</span>
       <div class="msg__bubble"></div>
-      <time class="msg__time">${horaAgora()}</time>`;
+      ${marcaDeTempo(em)}`;
     el.querySelector('.msg__bubble').textContent = texto;
     return el;
   }
 
-  function cabecalhoAssessor() {
+  function cabecalhoAssessor(em) {
     return `
       <span class="msg__avatar">${logo()}</span>
       <div class="msg__body">
         <div class="msg__head">
           <span class="msg__author">AssessorIA</span>
-          <time class="msg__time">${horaAgora()}</time>
+          ${marcaDeTempo(em)}
         </div>`;
   }
 
   // Põe o texto da resposta, os gráficos (se vieram) e os botões no corpo de
-  // uma mensagem do assessor que já está na tela, com os passos acima.
-  function preencherResposta(el, texto, agentes, graficos = []) {
-    el.classList.add('is-nova');
+  // uma mensagem do assessor, com os passos acima (se houver). nova: false
+  // (conversa reaberta pelo histórico) entra sem a animação dos blocos.
+  function preencherResposta(el, texto, agentes, graficos = [], { nova = true } = {}) {
+    if (nova) el.classList.add('is-nova');
     const podeCopiar = Boolean(navigator.clipboard && window.isSecureContext);
     const tags = (agentes || [])
       .map((nome) => `<span class="agent-tag">${escapar(nome)}</span>`)
@@ -259,6 +371,19 @@
       setTimeout(() => { botao.innerHTML = `${icon('copy')}<span>Copiar</span>`; }, 1800);
     });
     return el;
+  }
+
+  // Uma mensagem guardada (GET /sessions/{id}/mensagens), como ela foi vista:
+  // texto, hora, especialista consultado e gráficos. Os passos e o raciocínio
+  // do turno não são guardados.
+  function mensagemDoHistorico(msg) {
+    const em = msg.em ?? null;
+    if (msg.papel === 'usuario') return mensagemUsuario(msg.texto, em);
+    const el = document.createElement('article');
+    el.className = 'msg msg--assistant';
+    el.innerHTML = `${cabecalhoAssessor(em)}</div>`;
+    const agentes = ROTULO_DA_ROTA[msg.rota] ? [ROTULO_DA_ROTA[msg.rota]] : [];
+    return preencherResposta(el, msg.texto, agentes, msg.graficos || [], { nova: false });
   }
 
   /* ------------------------------------------------ passos e raciocínio ao vivo */
@@ -538,6 +663,8 @@
   /* ------------------------------------------------ envio */
   async function perguntar(pergunta) {
     enviando = true;
+    // o menu lateral lê isto para não apagar a conversa no meio da resposta
+    document.body.dataset.respondendo = '';
     atualizarBotaoEnviar();
     inputPergunta.disabled = true;
     const aoVivo = mensagemAoVivo();
@@ -587,16 +714,20 @@
       console.error(erro);
     } finally {
       enviando = false;
+      delete document.body.dataset.respondendo;
       inputPergunta.disabled = false;
       atualizarBotaoEnviar();
       inputPergunta.focus();
+      // a conversa sobe para o topo do histórico (ou aparece nele, se for
+      // a primeira mensagem)
+      historico?.recarregar();
     }
   }
 
   composer.addEventListener('submit', (evento) => {
     evento.preventDefault();
     const pergunta = inputPergunta.value.trim();
-    if (!pergunta || enviando) return;
+    if (!pergunta || enviando || trocando) return;
 
     adicionar(mensagemUsuario(pergunta));
     inputPergunta.value = '';
@@ -607,10 +738,25 @@
   /* ------------------------------------------------ início */
   pintarIcones();
 
+  // Uma conversa do histórico clicada em outra tela chega pelo sessionStorage.
+  let conversaPedida = '';
+  try {
+    conversaPedida = sessionStorage.getItem(historico?.CHAVE_ABRIR) || '';
+    sessionStorage.removeItem(historico?.CHAVE_ABRIR);
+  } catch { /* sem sessionStorage: abre a conversa em andamento */ }
+
   // "Nova conversa" clicado em outra tela chega aqui como #nova.
   if (window.location.hash === '#nova') {
     history.replaceState(history.state, '', window.location.pathname + window.location.search);
     iniciarNovaSessao();
+  } else if (conversaPedida && conversaPedida !== sessionId) {
+    vazio.hidden = true;
+    abrirConversa(conversaPedida).then(() => {
+      // não abriu (erro de rede): fica a conversa em andamento
+      if (sessionId !== conversaPedida) restaurarConversa();
+    });
+  } else {
+    restaurarConversa();
   }
 
   // O painel financeiro manda uma pergunta pronta ("quanto gastei com comida

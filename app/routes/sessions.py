@@ -12,14 +12,65 @@ antes de sortear um novo UUID.
 Este arquivo, como o chat.py, é fino de propósito: recebe o pedido, chama
 quem sabe fazer o trabalho (app.memory) e devolve o resultado. Toda a lógica
 de resumo mora no memory.py.
+
+O histórico de conversas do menu lateral também passa por aqui: listar,
+reabrir (ler as mensagens) e apagar uma conversa.
 """
 
-from fastapi import APIRouter
+from fastapi import APIRouter, HTTPException, Path, Query
 
-from app.memory import encerrar_sessao, iniciar_sessao
-from app.schemas import SessionResponse
+from app.memory import (
+    apagar_conversa,
+    encerrar_sessao,
+    iniciar_sessao,
+    listar_conversas,
+    mensagens_da_conversa,
+)
+from app.schemas import ConversaDetalhe, ConversaResumo, SessionResponse
 
 router = APIRouter(prefix="/sessions", tags=["sessions"])
+
+# O chat web não manda user_id (vale o padrão do ChatRequest); o WhatsApp
+# grava "wa_<telefone>" e por isso não aparece no histórico da tela.
+_USER_ID = Query("usuario_teste", min_length=1, max_length=100)
+_SESSION_ID = Path(..., min_length=1, max_length=100)
+
+
+@router.get("", response_model=list[ConversaResumo])
+def listar(
+    user_id: str = _USER_ID,
+    limite: int = Query(50, ge=1, le=200),
+) -> list[ConversaResumo]:
+    """As conversas do usuário, da mais recente (última mensagem) para a mais
+    antiga. Só entram conversas com ao menos uma mensagem."""
+    return listar_conversas(user_id, limite)
+
+
+@router.get("/{session_id}/mensagens", response_model=ConversaDetalhe)
+def mensagens(session_id: str = _SESSION_ID, user_id: str = _USER_ID) -> ConversaDetalhe:
+    """Reabre uma conversa: todas as mensagens, na ordem. Conversa sem
+    mensagens (recém-criada) volta com a lista vazia, não com 404 — é o caso
+    de toda página do chat aberta numa conversa nova."""
+    return ConversaDetalhe(
+        session_id=session_id, mensagens=mensagens_da_conversa(session_id, user_id)
+    )
+
+
+@router.delete("/{session_id}", status_code=204)
+def apagar(session_id: str = _SESSION_ID, user_id: str = _USER_ID) -> None:
+    """Apaga a conversa do histórico e da memória de longo prazo. Não dá para
+    desfazer. 404 se não havia conversa; 503 se o Qdrant não respondeu (aí
+    nada é apagado)."""
+    try:
+        apagou = apagar_conversa(session_id, user_id)
+    except Exception as exc:
+        print(f"[sessions] não consegui apagar {session_id}: {type(exc).__name__}: {exc}")
+        raise HTTPException(
+            status_code=503,
+            detail="Não consegui apagar a conversa agora. Nada foi apagado; tente de novo.",
+        ) from exc
+    if not apagou:
+        raise HTTPException(status_code=404, detail="Conversa não encontrada.")
 
 
 @router.post("/{session_id}/iniciar", response_model=SessionResponse)
