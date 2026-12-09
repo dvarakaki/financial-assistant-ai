@@ -1405,6 +1405,10 @@
         <span>${reconectar ? 'A permissão de' : 'Conectado como'} <strong>${escapar(info.email || 'sua conta Google')}</strong>${reconectar ? ' expirou' : ''}</span></div>
       ${reconectar ? `<div class="notice notice--danger">${icon('alert-circle')}<span>O Google retirou a permissão (ou ela venceu).
         Conecte de novo${info.pode_conectar ? '' : ' pelo app no seu computador'} para voltar a sincronizar.</span></div>` : ''}
+      ${!info.credenciais ? `<div class="notice notice--danger">${icon('alert-circle')}<span><strong>Este servidor não tem as credenciais do cliente OAuth.</strong>
+        Coloque GOOGLE_OAUTH_CLIENT_ID e GOOGLE_OAUTH_CLIENT_SECRET nas variáveis do Render, com os valores do mesmo JSON usado para conectar.</span></div>`
+        : (estado.google.erro && !reconectar ? `<div class="notice notice--danger">${icon('alert-circle')}<span><strong>Ao ler o Google agora:</strong>
+        ${escapar(estado.google.erro)}</span></div>` : '')}
       ${info.ultimo_erro && !reconectar ? `<div class="notice notice--danger">${icon('alert-circle')}<span><strong>Último problema</strong>
         (${escapar(quandoTexto(info.ultimo_erro_em))}): ${escapar(info.ultimo_erro)}</span></div>` : ''}
       <dl class="google__dados">
