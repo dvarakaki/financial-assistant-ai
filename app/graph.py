@@ -1,6 +1,7 @@
 """Fluxo da conversa usado pela rota POST /chat."""
 import re
 from langchain.agents import create_agent
+from langchain.agents.middleware import ModelRequest, dynamic_prompt
 from langchain_core.messages import BaseMessage
 from app.ao_vivo import AoVivo
 from app.graficos import grafico_do_turno
@@ -21,12 +22,14 @@ from app.prompts import (
     FINANCEIRO_PROMPT_COMPLETO,
     ORQUESTRADOR_PROMPT_COMPLETO,
     ROUTER_PROMPT_COMPLETO,
+    com_contexto_temporal,
 )
 from app.tools.agenda import TOOLS_AGENDA
 from app.tools.calendario_google import TOOLS_GOOGLE
 from app.tools.faq import faq_retriever
 from app.tools.financeiro import TOOLS
 from app.tools.memoria import TOOLS_MEMORIA
+from app.tools.metas import TOOLS_METAS
 from app.tools.perfil import TOOLS_PERFIL
 from app.tools.quadro import TOOLS_QUADRO
 
@@ -51,20 +54,33 @@ from app.tools.quadro import TOOLS_QUADRO
 #
 # O FAQ fica de fora de propósito: ele responde sobre as regras do
 # Assessor.AI a partir do PDF, não sobre o que este usuário conversou.
+def _prompt_com_data(prompt: str, calendario: bool = True):
+    """Middleware que entrega o prompt com a data e a hora DESTA chamada.
+
+    O agente é criado uma vez, na subida do servidor; o contexto temporal
+    não pode ser, senão "hoje" e "dia 16" ficam presos ao dia do deploy.
+    O prompt guarda um marcador (prompts.MARCADOR_TEMPO), trocado aqui a
+    cada chamada de modelo."""
+    @dynamic_prompt
+    def prompt_do_agente(request: ModelRequest) -> str:
+        return com_contexto_temporal(prompt, calendario=calendario)
+    return prompt_do_agente
+
+
 router_agent = create_agent(
     model=llm_rapido,
     tools=TOOLS_MEMORIA,
-    system_prompt=ROUTER_PROMPT_COMPLETO,
+    middleware=[_prompt_com_data(ROUTER_PROMPT_COMPLETO, calendario=False)],
 )
 financeiro_agent = create_agent(
     model=llm_especialista,
-    tools=TOOLS + TOOLS_MEMORIA + TOOLS_PERFIL,
-    system_prompt=FINANCEIRO_PROMPT_COMPLETO,
+    tools=TOOLS + TOOLS_METAS + TOOLS_MEMORIA + TOOLS_PERFIL,
+    middleware=[_prompt_com_data(FINANCEIRO_PROMPT_COMPLETO)],
 )
 agenda_agent = create_agent(
     model=llm_especialista,
     tools=TOOLS_AGENDA + TOOLS_QUADRO + TOOLS_GOOGLE + TOOLS_MEMORIA,
-    system_prompt=AGENDA_PROMPT_COMPLETO,
+    middleware=[_prompt_com_data(AGENDA_PROMPT_COMPLETO)],
 )
 faq_agent = create_agent(
     model=llm_rapido,
@@ -148,7 +164,7 @@ def _responder(
     if rota in {"financeiro", "agenda"}:
         with no_atual("orquestrador"), ao_vivo.etapa("orquestrador"):
             resposta = _texto(llm_rapido.invoke(
-                f"{ORQUESTRADOR_PROMPT_COMPLETO}\n\nResposta do especialista:\n{resposta}"
+                f"{com_contexto_temporal(ORQUESTRADOR_PROMPT_COMPLETO, calendario=False)}\n\nResposta do especialista:\n{resposta}"
             ))
     return resposta, mensagens
 

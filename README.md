@@ -9,6 +9,8 @@ Assessor virtual de finanças pessoais e agenda, construído com FastAPI e um si
 ## Visão geral
 
 - **Financeiro**: registra, consulta, atualiza e resume transações (receitas/despesas) num Postgres real.
+- **Metas de economia**: "quero comprar um celular de 3.500, vamos fazer uma meta?" cria a meta na hora e propõe ritmos (3, 6, 10 e 12 meses, comparados com a sobra do perfil financeiro); "consigo guardar 400 por mês" ajusta a previsão; "guardei 300 pro celular" anota o aporte. Guardar numa meta não é gasto: os aportes ficam em `metas_aportes`, fora de `transactions`. As contas são feitas em Python (`app/metas.py`), para o juiz achar os números na evidência.
+- **Pedidos em linguagem solta**: os especialistas deduzem o que a frase deixa claro (título, "dia 16" = o próximo dia 16, categoria) e perguntam só o que falta, numa pergunta só; a resposta seguinte ("às 14h") completa o pedido sem repetir nada. A data e um calendário curto entram no prompt a cada chamada de modelo (middleware `dynamic_prompt` em `app/graph.py`), e não mais uma vez só quando o servidor sobe.
 - **Agenda**: interpreta pedidos de compromissos e eventos (hoje sem persistência própria — ver [Limitações](#limitações-conhecidas)).
 - **Configurações**: o cartão do usuário, no rodapé do menu, abre a conta, o tema e as telas de Perfil financeiro e Monitoramento (que saíram do menu principal). A barra de endereço mostra só o domínio em todas as telas; a página e os parâmetros ficam no histórico do navegador, então recarregar e voltar continuam funcionando.
 - **Quadro do dia**: um kanban no estilo da lousa (A fazer · Fazendo · Aguardando · Feito), com o ponto do dia e os compromissos da agenda. Funciona no computador, tablet e celular, e o assessor lê e mexe nele pela conversa ("o que eu tenho pra hoje?", "bata meu ponto", "terminei o teste em QA").
@@ -64,6 +66,7 @@ fastAPI/
 │   ├── memory.py           # ciclo de vida da sessão no MongoDB (iniciar/salvar/encerrar/recuperar)
 │   ├── perfil.py           # domínio do perfil financeiro (Mongo + Qdrant)
 │   ├── quadro.py           # domínio do quadro do dia (cartões e ponto, Postgres)
+│   ├── metas.py            # metas de economia: tabelas, contas do plano (falta, por mês, previsão)
 │   ├── lancamentos.py      # limpeza em massa dos lançamentos (resumo, cópia em transactions_removidas, DELETE)
 │   ├── painel.py           # números do painel financeiro (duas consultas; as contas ficam em Python)
 │   ├── prompts.py          # prompts e few-shots de cada agente
@@ -72,7 +75,7 @@ fastAPI/
 │   │   ├── db.py           # get_conn() — Postgres
 │   │   └── vectorstore.py  # cliente Qdrant + embeddings
 │   ├── routes/             # chat.py, sessions.py, perfil.py, quadro.py, financeiro.py — cada rota só chama o domínio
-│   └── tools/              # financeiro.py, agenda.py, quadro.py, calendario_google.py (MCP),
+│   └── tools/              # financeiro.py, metas.py, agenda.py, quadro.py, calendario_google.py (MCP),
 │                           # faq.py, memoria.py, perfil.py
 ├── scripts/
 │   └── ingest_faq.py       # roda uma vez (ou quando o PDF mudar): python -m scripts.ingest_faq
@@ -195,6 +198,8 @@ Observações:
 - **`session_id` identifica a conversa, não a pessoa**: o frontend sorteia um UUID novo a cada "nova conversa", então a memória de longo prazo só funciona enquanto o mesmo id for reutilizado entre sessões (ex.: via um `user_id` fixo, ainda não implementado no frontend).
 - **Fechar a aba não gera resumo**: só o botão "nova conversa" e a troca de conversa pelo histórico chamam `POST /sessions/{id}/encerrar`. Sem isso, a conversa fica salva (e aparece no histórico) mas invisível para a memória de longo prazo.
 - **Histórico só do chat web**: o menu lista as conversas do `user_id` padrão; as do WhatsApp (`wa_<telefone>`) não aparecem. Mensagens gravadas antes do histórico existir abrem sem hora e sem gráfico.
+- **Tamanho dos prompts**: quando a cota do Gemini acaba, o especialista cai no Groq (`qwen/qwen3.8-27b`), que aceita 7.000 tokens de entrada por minuto. O pedido do especialista (prompt + esquema das tools) já ocupa uns 6.500, então o reserva só dá conta do primeiro passo de um turno curto; conversa longa ou turno com várias tools esbarra no limite. Ao mexer nos prompts ou nas tools, meça o tamanho antes.
+- **Metas sem tela**: as metas só se criam e se consultam pela conversa; o painel ainda não as mostra.
 - **Agenda ainda não persiste nada**: o especialista de agenda interpreta o pedido, mas não há tools de banco de dados para eventos ainda.
 
 ## Licença

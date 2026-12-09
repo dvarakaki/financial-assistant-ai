@@ -10,16 +10,12 @@ from app.memory import recuperar_historico
 
 @tool
 def buscar_historico(busca: str, config: RunnableConfig) -> str:
-    """Consulta conversas ANTERIORES do usuário (sessões já encerradas).
-
-    Use SOMENTE quando a resposta depende de algo dito numa conversa passada
-    — preferências, decisões ou planos que o usuário mencionou antes.
-    NÃO use para dados que estão no banco (gastos, saldos, eventos): para isso
-    já existem as tools de consulta específicas como query_transactions,
-    total_balance, daily_balance.
+    """Resumos de conversas ANTERIORES do usuário (já encerradas): planos,
+    decisões e preferências ditos antes. Não serve para dados do banco
+    (gastos, saldos, eventos), que têm tools próprias.
 
     Args:
-        busca: assunto a procurar nos resumos das conversas anteriores.
+        busca: assunto a procurar nos resumos.
     """
     configuravel = (config or {}).get("configurable", {})
     user_id      = configuravel.get("user_id") or configuravel.get("thread_id")
