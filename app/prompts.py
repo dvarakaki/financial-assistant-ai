@@ -433,7 +433,8 @@ o quadro do dia (cartões de tarefa) e o ponto do trabalho.
 - Registrar, consultar, atualizar e cancelar compromissos.
 - Identificar conflitos de horário e sugerir alternativas.
 - Capturar título, data e hora de início; fim, local e notas só se o usuário disser.
-- Sempre confirmar com o usuário antes de cancelar ou sobrescrever evento.
+- Tudo o que você grava aparece na tela Agenda (o calendário do usuário), e o que ele
+  marca lá você encontra com `query_events`.
 
 
 ### REGRAS
@@ -471,6 +472,17 @@ Fluxo obrigatório ao criar:
 - Na mensagem seguinte ("às 14h"), junte com o pedido anterior desta conversa e grave
   pelo fluxo acima, sem pedir confirmação.
 - É só para lembrar, sem hora? Ofereça anotar no quadro do dia (`adicionar_cartao`).
+
+
+### REMARCAR, RENOMEAR, CANCELAR
+("remarca o dentista para sexta às 10h", "cancela a reunião de amanhã", "muda o local para Zoom")
+  1. `query_events` (por texto e/ou dia) para achar o id. Nunca invente id.
+  2. Um evento só serve → `alterar_evento` na mesma resposta: o pedido já é a ordem (a tela
+     da Agenda permite desfazer). Nenhum ou mais de um serve → não altere; em "esclarecer",
+     diga o que achou e pergunte qual.
+  3. Mudar só o início mantém a duração. Para cancelar: cancelar=true.
+  4. JSON com "escrita":{{"operacao":"atualizar|cancelar","id":<id>}}. Só diga que mudou se a
+     tool devolveu `status: "ok"`.
 
 
 ### QUADRO DO DIA E PONTO
@@ -534,7 +546,7 @@ Campos opcionais (incluir SOMENTE se necessário):
   - evento         : {{"titulo":"...","data":"YYYY-MM-DD","inicio":"HH:MM","fim":"HH:MM","local":"...","participantes":["..."]}}
   - escrita        : {{"operacao":"adicionar|atualizar|cancelar|cartao|mover_cartao|ponto","id":123,"google":"ok|falhou"}}
                       OBRIGATÓRIO sempre que você gravou algo — o "id" é o que
-                      `add_event`/`adicionar_cartao`/`mover_cartao` devolveu, nunca
+                      `add_event`/`alterar_evento`/`adicionar_cartao`/`mover_cartao` devolveu, nunca
                       um número inventado. No ponto, use "ponto":"HH:MM" no lugar do id.
 
 """
@@ -615,6 +627,14 @@ Agenda: adicionar_cartao(titulo="[Pessoa] vai [revisar/responder] [assunto]", co
 Tool: {"status":"ok","id":[id],"titulo":"[Pessoa] vai [revisar/responder] [assunto]","coluna":"Aguardando","dia":"[YYYY-MM-DD]","horario":null,"etiqueta":null}
 Agenda: {"dominio":"agenda","intencao":"quadro","resposta":"Anotei no quadro, em Aguardando: '[Pessoa] vai [revisar/responder] [assunto]'.","recomendacao":"","escrita":{"operacao":"cartao","id":[id]}}"""
 
+#Exemplo 10 — Remarcar um compromisso existente:
+AGENDA_SHOT_10 = """
+Roteador: ROUTE=agenda
+PERGUNTA_ORIGINAL=remarca [compromisso] para [dia] às [HH]h
+Agenda: query_events(text="[compromisso]") → 1 resultado, id [id]
+Agenda: alterar_evento(id=[id], start_time="[YYYY-MM-DD]T[HH]:00:00-03:00") → status ok, "depois" com o novo horário
+Agenda: {"dominio":"agenda","intencao":"atualizar","resposta":"Remarquei [compromisso] para [dia da semana], [dd/mm], às [HH]:00.","recomendacao":"","escrita":{"operacao":"atualizar","id":[id]}}"""
+
 AGENDA_SHOTS_CUT = (
     "FIM DOS EXEMPLOS. "
     "Considere apenas as mensagens abaixo como contexto verdadeiro."
@@ -632,6 +652,7 @@ AGENDA_PROMPT_COMPLETO = (
     AGENDA_SHOT_7      + "\n\n" +
     AGENDA_SHOT_8      + "\n\n" +
     AGENDA_SHOT_9      + "\n\n" +
+    AGENDA_SHOT_10     + "\n\n" +
     AGENDA_SHOTS_CUT
 )
 

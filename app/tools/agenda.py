@@ -1,9 +1,12 @@
-from datetime import date
+from datetime import date, datetime
 from typing import Optional, List
 
 from langchain.tools import tool
 from langchain_core.runnables import RunnableConfig
+from psycopg2.extras import RealDictCursor
 from pydantic import BaseModel, Field
+
+from app import agenda
 
 # A conexão com o Postgres agora vem de um lugar só (antes era uma get_conn()
 # local, idêntica à de financeiro.py). A escrita usa a transação do turno, que
@@ -17,13 +20,10 @@ _DIAS_DA_SEMANA = ["segunda-feira", "terça-feira", "quarta-feira", "quinta-feir
 class AddEventArgs(BaseModel):
     title: str = Field(..., description="Título do evento.")
     source_text: str = Field(..., description="Texto original do usuário.")
-    start_time: str = Field(..., description="Início do evento em ISO 8601 (ex.: '2025-06-10T14:00:00-03:00'). Obrigatório.")
-    end_time: Optional[str] = Field(
-        default=None,
-        description="Fim do evento em ISO 8601. Opcional."
-    )
-    location: Optional[str] = Field(default=None, description="Local do evento (ex.: 'Sala 3', 'Zoom', 'Rua X, 100').")
-    notes: Optional[str] = Field(default=None, description="Observações adicionais sobre o evento.")
+    start_time: str = Field(..., description="Início em ISO 8601 com fuso (ex.: '2026-06-10T14:00:00-03:00').")
+    end_time: Optional[str] = Field(default=None, description="Fim em ISO 8601 com fuso.")
+    location: Optional[str] = Field(default=None, description="Local (ex.: 'Sala 3', 'Zoom').")
+    notes: Optional[str] = Field(default=None, description="Observações.")
 
 
 @tool("add_event", args_schema=AddEventArgs)
@@ -38,50 +38,61 @@ def add_event(
 ) -> dict:
     """Insere um evento/compromisso na agenda (tabela events) do banco de dados Postgres."""
     try:
-        with transacao_do_turno(config).escrita() as cur:
-            cur.execute(
-                """
-                INSERT INTO events
-                    (title, start_time, end_time, location, notes, source_text)
-                VALUES
-                    (%s, %s::timestamptz, %s::timestamptz, %s, %s, %s)
-                RETURNING id, start_time, end_time;
-                """,
-                (title, start_time, end_time, location, notes, source_text),
-            )
-            new_id, start, end = cur.fetchone()
-        return {
-            "status": "ok",
-            "id": new_id,
-            "title": title,
-            "start_time": str(start),
-            "end_time": str(end) if end else None,
+        dados = {
+            "titulo": title, "inicio": _momento(start_time),
+            "fim": _momento(end_time) if end_time else None,
+            "local": location, "notas": notes, "source_text": source_text,
         }
-    except Exception as e:
+    except ValueError:
+        return {"status": "error", "message": "Data ou hora inválida: use ISO 8601 com fuso (2026-09-24T15:00:00-03:00)."}
+    try:
+        agenda.garantir_colunas()
+        with transacao_do_turno(config).escrita(cursor_factory=RealDictCursor) as cur:
+            novo = agenda.inserir(cur, dados, origem="chat")
+    except agenda.EventoInvalido as e:
         return {"status": "error", "message": str(e)}
+    except Exception as e:
+        print(f"[agenda] add_event falhou: {type(e).__name__}: {e}")
+        return {"status": "error", "message": "Não foi possível registrar o evento no momento."}
+    return {
+        "status": "ok",
+        "id": novo["id"],
+        "title": novo["titulo"],
+        "start_time": _com_fuso(novo["inicio"]),
+        "end_time": None if novo["sem_fim"] else _com_fuso(novo["fim"]),
+    }
+
+
+def _brasilia(momento: datetime) -> str:
+    """Horário do banco no relógio de Brasília, com o fuso: o que o modelo
+    lê é o que ele repete e manda de volta em alterar_evento."""
+    return momento.astimezone(agenda.FUSO).isoformat(timespec="minutes")
+
+
+def _com_fuso(texto_local: str) -> str:
+    """"2026-12-16T14:00" (como app.agenda devolve) -> "2026-12-16T14:00-03:00"."""
+    return _brasilia(agenda.para_banco(datetime.fromisoformat(texto_local)))
+
+
+def _resumo(ev: dict) -> dict:
+    return {"titulo": ev["titulo"], "inicio": _com_fuso(ev["inicio"]),
+            "fim": None if ev["sem_fim"] else _com_fuso(ev["fim"]), "local": ev["local"]}
+
+
+def _momento(texto: str) -> datetime:
+    """ISO 8601 do modelo ("2026-09-24T15:00:00-03:00", às vezes com Z)."""
+    return datetime.fromisoformat(str(texto).strip().replace("Z", "+00:00"))
 
 
 #############
 # NOVA TOOL #
 #############
 class QueryEventsArgs(BaseModel):
-    text: Optional[str] = Field(
-        default=None,
-        description="Texto para busca em title, location, notes OU source_text (ex.: 'dentista', 'Marcos')."
-    )
-    date_local: Optional[str] = Field(
-        default=None,
-        description="Data local (YYYY-MM-DD) em America/Sao_Paulo para filtrar o dia."
-    )
-    date_from_local: Optional[str] = Field(
-        default=None,
-        description="Data local inicial (YYYY-MM-DD) inclusive."
-    )
-    date_to_local: Optional[str] = Field(
-        default=None,
-        description="Data local final (YYYY-MM-DD) inclusive."
-    )
-    limit: int = Field(default=20, ge=1, le=200, description="Máximo de registros retornados (1..200).")
+    text: Optional[str] = Field(default=None, description="Busca no título, local ou notas (ex.: 'dentista').")
+    date_local: Optional[str] = Field(default=None, description="Um dia (YYYY-MM-DD).")
+    date_from_local: Optional[str] = Field(default=None, description="Primeiro dia (YYYY-MM-DD), inclusive.")
+    date_to_local: Optional[str] = Field(default=None, description="Último dia (YYYY-MM-DD), inclusive.")
+    limit: int = Field(default=20, ge=1, le=200)
 
 
 @tool("query_events", args_schema=QueryEventsArgs)
@@ -92,21 +103,21 @@ def query_events(
     date_to_local: Optional[str] = None,
     limit: int = 20,
 ) -> dict:
-    """
-    Consulta eventos da agenda (tabela events) com filtros por texto e datas locais (America/Sao_Paulo).
-    Use esta tool ANTES de confirmar disponibilidade ou conflito.
-
-    Ordenação:
-      - Intervalo (date_from_local/date_to_local): ASC (cronológico).
-      - Caso contrário: ASC também (próximos compromissos primeiro a partir do filtro).
-    """
-    conn = get_conn()
+    """Consulta eventos ativos da agenda por texto e/ou datas locais, em ordem
+    cronológica. Horários em Brasília. Use ANTES de confirmar disponibilidade,
+    conflito, remarcar ou cancelar (o id vem daqui)."""
+    try:
+        agenda.garantir_colunas()
+        conn = get_conn()
+    except Exception as e:
+        print(f"[agenda] query_events sem banco: {type(e).__name__}: {e}")
+        return {"status": "error", "message": "Não foi possível consultar a agenda no momento."}
     cur = conn.cursor()
     try:
         if date_local and (date_from_local or date_to_local):
             return {"status": "error", "message": "Use date_local OU (date_from_local/date_to_local), não ambos."}
 
-        where_sql = "WHERE 1=1"
+        where_sql = f"WHERE e.{agenda.ATIVO}"
         params: dict = {"limit": limit}
 
         if text:
@@ -141,7 +152,8 @@ def query_events(
                 e.location,
                 e.notes,
                 e.source_text,
-                e.recorded_at
+                e.recorded_at,
+                e.dia_inteiro
             FROM events e
             {where_sql}
             ORDER BY e.start_time ASC
@@ -155,12 +167,13 @@ def query_events(
             results.append({
                 "id": r[0],
                 "title": r[1],
-                "start_time": str(r[2]),
-                "end_time": str(r[3]) if r[3] else None,
+                "start_time": _brasilia(r[2]),
+                "end_time": _brasilia(r[3]) if r[3] else None,
                 "location": r[4],
                 "notes": r[5],
                 "source_text": r[6],
                 "recorded_at": str(r[7]),
+                **({"dia_inteiro": True} if r[8] else {}),
             })
 
         resposta = {"status": "ok", "count": len(results), "results": results}
@@ -173,7 +186,8 @@ def query_events(
                         "dia_da_semana": _DIAS_DA_SEMANA[dia.weekday()], **resposta}
         return resposta
     except Exception as e:
-        return {"status": "error", "message": str(e)}
+        print(f"[agenda] query_events falhou: {type(e).__name__}: {e}")
+        return {"status": "error", "message": "Não foi possível consultar a agenda no momento."}
     finally:
         try:
             cur.close()
@@ -182,5 +196,56 @@ def query_events(
             pass
 
 
+class AlterarEventoArgs(BaseModel):
+    id: int = Field(..., description="id do evento (de query_events).")
+    cancelar: bool = Field(default=False, description="true cancela o evento.")
+    title: Optional[str] = Field(default=None, description="Novo título.")
+    start_time: Optional[str] = Field(default=None, description="Novo início, ISO 8601 com fuso; sem end_time, mantém a duração.")
+    end_time: Optional[str] = Field(default=None, description="Novo fim, ISO 8601 com fuso.")
+    location: Optional[str] = Field(default=None, description="Novo local.")
+
+
+@tool("alterar_evento", args_schema=AlterarEventoArgs)
+def alterar_evento(
+    id: int, cancelar: bool = False, title: Optional[str] = None,
+    start_time: Optional[str] = None, end_time: Optional[str] = None,
+    location: Optional[str] = None, config: RunnableConfig = None,
+) -> dict:
+    """Remarca, renomeia ou cancela um evento da agenda. Devolve o evento antes e depois."""
+    mudancas: dict = {}
+    try:
+        if start_time:
+            mudancas["inicio"] = _momento(start_time)
+        if end_time:
+            mudancas["fim"] = _momento(end_time)
+    except ValueError:
+        return {"status": "error", "message": "Data ou hora inválida: use ISO 8601 com fuso."}
+    if title:
+        mudancas["titulo"] = title
+    if location:
+        mudancas["local"] = location
+    if not cancelar and not mudancas:
+        return {"status": "error", "message": "Nada para mudar: diga o novo horário, título ou local, ou cancelar=true."}
+    try:
+        agenda.garantir_colunas()
+        with transacao_do_turno(config).escrita(cursor_factory=RealDictCursor) as cur:
+            antes = agenda.evento(agenda.ler(cur, id))
+            depois = agenda.cancelar(cur, id) if cancelar else agenda.atualizar(cur, id, mudancas)
+    except agenda.EventoNaoEncontrado:
+        return {"status": "error", "message": f"Não existe evento ativo com id {id}. Consulte a agenda de novo."}
+    except agenda.EventoInvalido as e:
+        return {"status": "error", "message": str(e)}
+    except Exception as e:
+        print(f"[agenda] alterar_evento falhou: {type(e).__name__}: {e}")
+        return {"status": "error", "message": "Não foi possível alterar o evento no momento."}
+    return {
+        "status": "ok",
+        "acao": "cancelado" if cancelar else "alterado",
+        "id": id,
+        "antes": _resumo(antes),
+        "depois": None if cancelar else _resumo(depois),
+    }
+
+
 # Exporta a lista de tools
-TOOLS_AGENDA = [add_event, query_events]
+TOOLS_AGENDA = [add_event, query_events, alterar_evento]

@@ -195,3 +195,51 @@ class LimparLancamentosRequest(BaseModel):
 
     confirmacao: Literal["APAGAR"]
     ate_id: int | None = Field(default=None, ge=1)
+
+
+# --------------------------------------------------------------- agenda
+CorEvento = Literal["azul", "verde", "roxo", "rosa", "laranja", "amarelo", "cinza"]
+
+
+class EventoNovo(BaseModel):
+    """POST /agenda/eventos. Horários no relógio de Brasília, sem fuso
+    ("2026-12-16T14:00"). Dia inteiro: fim é a meia-noite do dia seguinte
+    ao último (exclusivo); sem fim, vale um dia."""
+
+    titulo: str = Field(..., min_length=1, max_length=200, examples=["Consulta no dentista"])
+    inicio: datetime = Field(..., examples=["2026-12-16T14:00"])
+    fim: datetime | None = Field(default=None, examples=["2026-12-16T15:00"])
+    dia_inteiro: bool = False
+    local: str | None = Field(default=None, max_length=200)
+    notas: str | None = Field(default=None, max_length=2000)
+    cor: CorEvento | None = None
+
+    @field_validator("titulo", "local", "notas", mode="before")
+    @classmethod
+    def _aparar(cls, valor):
+        return _aparar_texto(valor)
+
+
+class EventoEdicao(BaseModel):
+    """PATCH /agenda/eventos/{id}: só os campos enviados mudam. Mandar só o
+    início move o evento com a mesma duração. null apaga local, notas e cor."""
+
+    titulo: str | None = Field(default=None, min_length=1, max_length=200)
+    inicio: datetime | None = None
+    fim: datetime | None = None
+    dia_inteiro: bool | None = None
+    local: str | None = Field(default=None, max_length=200)
+    notas: str | None = Field(default=None, max_length=2000)
+    cor: CorEvento | None = None
+
+    @field_validator("titulo", "local", "notas", mode="before")
+    @classmethod
+    def _aparar(cls, valor):
+        return _aparar_texto(valor)
+
+    @model_validator(mode="after")
+    def _sem_vazios_obrigatorios(self) -> "EventoEdicao":
+        for campo in ("titulo", "inicio", "dia_inteiro"):
+            if campo in self.model_fields_set and getattr(self, campo) is None:
+                raise ValueError(f"{campo} não pode ficar vazio.")
+        return self

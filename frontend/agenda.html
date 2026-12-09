@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#F6F7F9" media="(prefers-color-scheme: light)" />
+  <meta name="theme-color" content="#0B0E13" media="(prefers-color-scheme: dark)" />
+  <title>Agenda · AssessorIA</title>
+  <script>try{var t=localStorage.getItem("assessoria_tema");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t;if(localStorage.getItem("assessoria_sidebar")==="oculta")document.documentElement.dataset.sidebar="oculta"}catch(e){}</script>
+  <script>/* a barra de endereço mostra só o domínio; o arquivo real e a busca ficam no history.state (ver ui.js) */(function(){try{var c=location.pathname,s=history.state;if(c==="/"){if(s&&s.arquivo&&s.arquivo!=="/"&&s.arquivo!=="/index.html"){document.documentElement.style.visibility="hidden";location.replace(s.arquivo+(s.busca||""))}return}history.replaceState({arquivo:c,busca:location.search},"","/"+location.hash)}catch(e){}})();</script>
+  <link rel="icon" href="favicon.ico?v=2" sizes="32x32" />
+  <link rel="icon" href="assets/favicon.svg?v=2" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="assets/apple-touch-icon.png?v=2" />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="assets/css/base.css?v=3" />
+  <link rel="stylesheet" href="assets/css/agenda.css" />
+</head>
+<body data-page="agenda">
+  <a class="skip-link" href="#conteudo">Pular para a agenda</a>
+
+  <div class="app">
+    <aside class="sidebar" id="sidebar" aria-label="Menu lateral"></aside>
+    <div class="scrim" data-close-drawer></div>
+
+    <div class="main">
+      <header class="page-header">
+        <button class="icon-btn page-header__menu" type="button" data-open-drawer aria-label="Abrir menu lateral" title="Abrir menu lateral (Ctrl+\)" aria-controls="sidebar" aria-expanded="false">
+          <span class="only-mobile" data-icon="menu"></span>
+          <span class="only-desktop" data-icon="panel-left"></span>
+        </button>
+        <div class="page-header__titles">
+          <h1 class="page-header__title">Agenda</h1>
+        </div>
+        <div class="page-header__actions">
+          <button class="btn btn--secondary btn--sm" type="button" id="pedir-assessor" title="Marcar conversando com o assessor">
+            <span data-icon="message"></span><span class="rotulo-largo">Marcar pelo assessor</span>
+          </button>
+          <button class="btn btn--primary btn--sm" type="button" id="novo-evento" title="Novo evento (C)">
+            <span data-icon="plus"></span><span>Novo evento</span>
+          </button>
+        </div>
+      </header>
+
+      <main class="page page--agenda" id="conteudo" tabindex="-1">
+        <div class="agenda">
+
+          <!-- Lateral: mês em miniatura (navegação) e os próximos compromissos. -->
+          <aside class="agenda__lado" aria-label="Navegação da agenda">
+            <section class="mini" aria-labelledby="mini-titulo">
+              <div class="mini__topo">
+                <h2 class="mini__titulo" id="mini-titulo">—</h2>
+                <div class="mini__setas">
+                  <button class="icon-btn icon-btn--sm" type="button" id="mini-anterior" aria-label="Mês anterior"><span data-icon="chevron-left"></span></button>
+                  <button class="icon-btn icon-btn--sm" type="button" id="mini-seguinte" aria-label="Mês seguinte"><span data-icon="chevron-right"></span></button>
+                </div>
+              </div>
+              <div class="mini__grade" id="mini-grade" role="grid" aria-labelledby="mini-titulo"></div>
+            </section>
+
+            <section class="proximos" aria-labelledby="proximos-titulo">
+              <h2 class="proximos__titulo" id="proximos-titulo">Próximos compromissos</h2>
+              <div class="proximos__lista" id="proximos-lista">
+                <p class="proximos__vazio">Carregando…</p>
+              </div>
+            </section>
+          </aside>
+
+          <!-- O calendário: barra de navegação e a visão escolhida. -->
+          <section class="cal" aria-labelledby="cal-titulo">
+            <div class="cal__barra">
+              <button class="btn btn--secondary btn--sm" type="button" id="ir-hoje" title="Ir para hoje (T)">Hoje</button>
+              <div class="cal__setas">
+                <button class="icon-btn icon-btn--sm" type="button" id="anterior" aria-label="Período anterior" title="Anterior (K ou ←)"><span data-icon="chevron-left"></span></button>
+                <button class="icon-btn icon-btn--sm" type="button" id="seguinte" aria-label="Período seguinte" title="Seguinte (J ou →)"><span data-icon="chevron-right"></span></button>
+              </div>
+              <button class="cal__titulo" type="button" id="cal-titulo" title="Escolher a data" aria-live="polite">—</button>
+              <input class="cal__seletor" type="date" id="cal-seletor" tabindex="-1" aria-hidden="true" />
+              <span class="cal__carregando" id="cal-carregando" hidden aria-hidden="true"></span>
+              <div class="visoes" role="group" aria-label="Visualização">
+                <button type="button" data-visao="dia" aria-pressed="false" title="Dia (D)">Dia</button>
+                <button type="button" data-visao="semana" aria-pressed="true" title="Semana (W)">Semana</button>
+                <button type="button" data-visao="mes" aria-pressed="false" title="Mês (M)">Mês</button>
+              </div>
+            </div>
+
+            <div class="notice notice--danger cal__aviso" id="cal-aviso" role="alert" hidden></div>
+
+            <div class="cal__corpo" id="cal-corpo"></div>
+          </section>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <!-- Detalhe de um evento: abre ao clicar nele. -->
+  <div class="detalhe" id="detalhe" role="dialog" aria-modal="false" aria-labelledby="detalhe-titulo" hidden>
+    <div class="detalhe__acoes">
+      <button class="icon-btn icon-btn--sm" type="button" id="detalhe-editar" aria-label="Editar evento" title="Editar"><span data-icon="square-pen"></span></button>
+      <button class="icon-btn icon-btn--sm" type="button" id="detalhe-excluir" aria-label="Excluir evento" title="Excluir"><span data-icon="trash"></span></button>
+      <button class="icon-btn icon-btn--sm" type="button" id="detalhe-fechar" aria-label="Fechar" title="Fechar (Esc)"><span data-icon="x"></span></button>
+    </div>
+    <div class="detalhe__corpo" id="detalhe-corpo"></div>
+  </div>
+
+  <!-- Criar e editar. -->
+  <dialog class="modal" id="modal" aria-labelledby="modal-titulo">
+    <form class="modal__form" id="form-evento" method="dialog" novalidate>
+      <header class="modal__head">
+        <h2 class="modal__titulo" id="modal-titulo">Novo evento</h2>
+        <button class="icon-btn icon-btn--sm" type="button" data-fechar-modal aria-label="Fechar">
+          <span data-icon="x"></span>
+        </button>
+      </header>
+
+      <div class="modal__corpo">
+        <div class="field">
+          <label class="label" for="campo-titulo">Título</label>
+          <input class="input" type="text" id="campo-titulo" name="titulo" maxlength="200" autocomplete="off"
+            placeholder="Ex.: Consulta no dentista" aria-describedby="erro-titulo" />
+          <p class="field-error" id="erro-titulo" hidden></p>
+        </div>
+
+        <label class="interruptor">
+          <input type="checkbox" id="campo-dia-inteiro" name="dia_inteiro" role="switch" />
+          <span class="interruptor__trilho" aria-hidden="true"></span>
+          <span>Dia inteiro</span>
+        </label>
+
+        <fieldset class="field quando">
+          <legend class="label">Quando</legend>
+          <div class="quando__linha">
+            <span class="quando__rotulo">Início</span>
+            <input class="input num" type="date" id="campo-inicio-dia" name="inicio_dia" aria-label="Dia do início" required />
+            <input class="input num quando__hora" type="time" id="campo-inicio-hora" name="inicio_hora" aria-label="Hora do início" step="300" />
+          </div>
+          <div class="quando__linha">
+            <span class="quando__rotulo">Fim</span>
+            <input class="input num" type="date" id="campo-fim-dia" name="fim_dia" aria-label="Dia do fim" aria-describedby="erro-quando" />
+            <input class="input num quando__hora" type="time" id="campo-fim-hora" name="fim_hora" aria-label="Hora do fim" step="300" aria-describedby="erro-quando" />
+          </div>
+          <p class="hint quando__duracao" id="quando-duracao"></p>
+          <p class="field-error" id="erro-quando" hidden></p>
+        </fieldset>
+
+        <div class="field">
+          <label class="label" for="campo-local">Local <span class="label__opt">(opcional)</span></label>
+          <div class="input-group input-group--lead">
+            <span class="input-group__lead" data-icon="map-pin"></span>
+            <input class="input" type="text" id="campo-local" name="local" maxlength="200" autocomplete="off" placeholder="Ex.: Consultório, Zoom, Rua X, 100" />
+          </div>
+        </div>
+
+        <div class="field">
+          <label class="label" for="campo-notas">Notas <span class="label__opt">(opcional)</span></label>
+          <textarea class="input input--area" id="campo-notas" name="notas" rows="3" maxlength="2000"
+            placeholder="Links, pauta, quem vai…"></textarea>
+        </div>
+
+        <fieldset class="field chips-campo">
+          <legend class="label">Cor</legend>
+          <div class="cores" id="campo-cor">
+            <label class="cor" data-cor="azul" title="Azul"><input type="radio" name="cor" value="azul" aria-label="Azul" /></label>
+            <label class="cor" data-cor="verde" title="Verde"><input type="radio" name="cor" value="verde" aria-label="Verde" /></label>
+            <label class="cor" data-cor="roxo" title="Roxo"><input type="radio" name="cor" value="roxo" aria-label="Roxo" /></label>
+            <label class="cor" data-cor="rosa" title="Rosa"><input type="radio" name="cor" value="rosa" aria-label="Rosa" /></label>
+            <label class="cor" data-cor="laranja" title="Laranja"><input type="radio" name="cor" value="laranja" aria-label="Laranja" /></label>
+            <label class="cor" data-cor="amarelo" title="Amarelo"><input type="radio" name="cor" value="amarelo" aria-label="Amarelo" /></label>
+            <label class="cor" data-cor="cinza" title="Cinza"><input type="radio" name="cor" value="cinza" aria-label="Cinza" /></label>
+          </div>
+        </fieldset>
+      </div>
+
+      <footer class="modal__pe">
+        <button class="btn btn--ghost btn--sm modal__excluir" type="button" id="modal-excluir">
+          <span data-icon="trash"></span><span>Excluir</span>
+        </button>
+        <span class="modal__espaco"></span>
+        <button class="btn btn--secondary btn--sm" type="button" data-fechar-modal>Cancelar</button>
+        <button class="btn btn--primary btn--sm" type="submit" id="modal-salvar">
+          <span data-icon="check"></span><span id="modal-salvar-texto">Salvar</span>
+        </button>
+      </footer>
+    </form>
+  </dialog>
+
+  <script src="assets/js/ui.js?v=7"></script>
+  <script src="assets/js/agenda.js"></script>
+</body>
+</html>

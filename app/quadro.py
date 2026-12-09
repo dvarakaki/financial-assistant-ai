@@ -21,6 +21,7 @@ from zoneinfo import ZoneInfo
 
 from psycopg2.extras import RealDictCursor
 
+from app import agenda
 from app.infra.db import get_conn
 
 FUSO = ZoneInfo("America/Sao_Paulo")
@@ -148,18 +149,23 @@ def ler_dia(dia: date) -> dict:
 
 
 def compromissos_do_dia(dia: date) -> list[dict]:
-    """Eventos da agenda (tabela events, a mesma do chat) no dia local."""
+    """Eventos da agenda (tabela events, a mesma do chat) no dia local.
+    Cancelados ficam de fora; os de dia inteiro vêm primeiro, sem hora."""
+    agenda.garantir_colunas()
     conn = get_conn()
     try:
         with conn, conn.cursor(cursor_factory=RealDictCursor) as cur:
             cur.execute(
                 """
-                SELECT id, title, start_time, end_time, location
+                SELECT id, title, start_time, end_time, location, dia_inteiro
                 FROM events
-                WHERE (start_time AT TIME ZONE 'America/Sao_Paulo')::date = %s
-                ORDER BY start_time;
+                WHERE cancelado_em IS NULL
+                  AND start_time < ((%(dia)s::date + 1) AT TIME ZONE 'America/Sao_Paulo')
+                  AND COALESCE(end_time, start_time + INTERVAL '1 hour')
+                      > (%(dia)s::date AT TIME ZONE 'America/Sao_Paulo')
+                ORDER BY dia_inteiro DESC, start_time;
                 """,
-                (dia,),
+                {"dia": dia},
             )
             linhas = cur.fetchall()
     finally:
@@ -168,8 +174,8 @@ def compromissos_do_dia(dia: date) -> list[dict]:
         {
             "id": linha["id"],
             "titulo": linha["title"],
-            "inicio": _hhmm(linha["start_time"].astimezone(FUSO).time()),
-            "fim": _hhmm(linha["end_time"].astimezone(FUSO).time()) if linha["end_time"] else None,
+            "inicio": "Dia todo" if linha["dia_inteiro"] else _hhmm(linha["start_time"].astimezone(FUSO).time()),
+            "fim": None if linha["dia_inteiro"] or not linha["end_time"] else _hhmm(linha["end_time"].astimezone(FUSO).time()),
             "local": linha["location"],
         }
         for linha in linhas

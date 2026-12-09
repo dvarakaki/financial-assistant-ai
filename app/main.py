@@ -10,6 +10,7 @@ from app.routes.perfil import router as perfil_router
 from app.routes.monitor import router as monitor_router
 from app.routes.quadro import router as quadro_router
 from app.routes.financeiro import router as financeiro_router
+from app.routes.agenda import router as agenda_router
 from fastapi.middleware.cors import CORSMiddleware
 from app.routes.whatsapp import router as whatsapp_router
 from app.auth import (
@@ -38,6 +39,7 @@ app.include_router(perfil_router)
 app.include_router(monitor_router)
 app.include_router(quadro_router)
 app.include_router(financeiro_router)
+app.include_router(agenda_router)
 app.include_router(whatsapp_router)
 app.include_router(auth_router)
 
