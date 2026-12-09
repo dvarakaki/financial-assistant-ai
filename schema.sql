@@ -136,3 +136,19 @@ CREATE TABLE IF NOT EXISTS metas_aportes (
   feito_em    TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 CREATE INDEX IF NOT EXISTS idx_metas_aportes_meta ON metas_aportes (meta_id, feito_em);
+
+-- Limites de gasto por mês (app/limites.py cria esta tabela na primeira
+-- escrita). category_id NULL = limite do gasto total do mês. Só um limite
+-- ativo por categoria: definir de novo altera o valor; remover desativa.
+CREATE TABLE IF NOT EXISTS limites_gasto (
+  id            BIGSERIAL PRIMARY KEY,
+  category_id   INT REFERENCES categories(id) ON DELETE CASCADE,
+  valor_mensal  NUMERIC(12,2) NOT NULL CHECK (valor_mensal > 0),
+  ativo         BOOLEAN NOT NULL DEFAULT TRUE,
+  source_text   TEXT,
+  criado_em     TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  atualizado_em TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  removido_em   TIMESTAMPTZ
+);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_limites_gasto_ativo
+  ON limites_gasto ((COALESCE(category_id, 0))) WHERE ativo;

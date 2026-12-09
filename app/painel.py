@@ -9,6 +9,12 @@ montar_painel, que não depende do banco e por isso é testável sem ele.
 Transferências e lançamentos zerados (removidos pelo usuário) ficam de fora,
 como em summarize_transactions. Os gráficos saem de app.graficos.montar_grafico,
 o mesmo formato (e a mesma validação) dos gráficos do chat.
+
+Os objetivos que a pessoa combinou com o assessor também aparecem aqui: as
+metas de economia (app/metas.py) e os limites de gasto por mês
+(app/limites.py), com as mesmas contas que as tools devolvem no chat. As
+tabelas deles só existem depois da primeira meta ou do primeiro limite; até
+lá, o painel mostra as listas vazias sem criar nada.
 """
 from __future__ import annotations
 
@@ -18,6 +24,10 @@ from dataclasses import dataclass
 from datetime import date, timedelta
 from zoneinfo import ZoneInfo
 
+from psycopg2.extras import RealDictCursor
+
+from app import limites as limites_de_gasto
+from app import metas as metas_de_economia
 from app.graficos import montar_grafico
 from app.infra.db import get_conn
 
@@ -25,6 +35,7 @@ FUSO = ZoneInfo("America/Sao_Paulo")
 MESES_NA_EVOLUCAO = 6
 MAX_CATEGORIAS = 7          # as maiores; o resto vira "Demais categorias"
 MAX_GASTOS = 5
+MAX_RECENTES = 8
 DEMAIS = "Demais categorias"
 _TIPOS = {1: "entradas", 2: "saidas"}
 _MESES = [
@@ -68,6 +79,14 @@ class Historico:
     primeiro_dia: date | None
 
 
+@dataclass(frozen=True)
+class Objetivos:
+    """Linhas cruas do banco: metas (app.metas.listar_do_painel) e limites
+    ativos (app.limites.listar)."""
+    metas: tuple = ()
+    limites: tuple = ()
+
+
 # --- datas -------------------------------------------------------------------
 
 def _somar_meses(primeiro: date, meses: int) -> date:
@@ -101,10 +120,24 @@ def mes_valido(mes: date, hoje: date) -> date:
 
 # --- leitura -----------------------------------------------------------------
 
-def ler_dados(inicio: date, fim: date) -> tuple[list[Lancamento], Historico]:
-    """Os lançamentos entre inicio e fim (dias locais) e os totais do histórico."""
+def _tabela_existe(cur, nome: str) -> bool:
+    cur.execute("SELECT to_regclass(%s) IS NOT NULL AS existe;", (nome,))
+    return bool(cur.fetchone()["existe"])
+
+
+def _ler_objetivos(cur, mes: date, fim: date) -> Objetivos:
+    metas = metas_de_economia.listar_do_painel(cur, mes, fim) if _tabela_existe(cur, "metas") else []
+    limites = limites_de_gasto.listar(cur) if _tabela_existe(cur, "limites_gasto") else []
+    return Objetivos(tuple(metas), tuple(limites))
+
+
+def ler_dados(inicio: date, fim: date, mes: date | None = None) -> tuple[list[Lancamento], Historico, Objetivos]:
+    """Os lançamentos entre inicio e fim (dias locais), os totais do
+    histórico e as metas e limites que valem para o mês `mes`."""
     conn = get_conn()
     try:
+        with conn.cursor(cursor_factory=RealDictCursor) as cur:
+            objetivos = _ler_objetivos(cur, mes or inicio, fim)
         with conn.cursor() as cur:
             cur.execute(_SQL_JANELA, (inicio, fim))
             lancamentos = [
@@ -119,15 +152,16 @@ def ler_dados(inicio: date, fim: date) -> tuple[list[Lancamento], Historico]:
             entradas, saidas, primeiro_dia = cur.fetchone()
     finally:
         conn.close()
-    return lancamentos, Historico(round(float(entradas), 2), round(float(saidas), 2), primeiro_dia)
+    historico = Historico(round(float(entradas), 2), round(float(saidas), 2), primeiro_dia)
+    return lancamentos, historico, objetivos
 
 
 def ler_painel(mes: date, hoje: date) -> dict:
     mes = mes_valido(mes, hoje)
     inicio = _somar_meses(mes, -(MESES_NA_EVOLUCAO - 1))
     fim = min(_fim_do_mes(mes), hoje)
-    lancamentos, historico = ler_dados(inicio, fim)
-    return montar_painel(lancamentos, historico, mes, hoje)
+    lancamentos, historico, objetivos = ler_dados(inicio, fim, mes)
+    return montar_painel(lancamentos, historico, mes, hoje, objetivos)
 
 
 # --- contas ------------------------------------------------------------------
@@ -141,14 +175,28 @@ def _rotulo_da_categoria(nome: str) -> str:
     return nome[:1].upper() + nome[1:]
 
 
-def _categorias(gastos: list[Lancamento]) -> list[dict]:
-    """Saídas por categoria, da maior para a menor; o rabo vira "Demais categorias"."""
+def _por_categoria(gastos: list[Lancamento]) -> dict[str, float]:
+    """Soma das saídas por categoria em minúsculas (a chave de app.limites)."""
+    somas: dict[str, float] = defaultdict(float)
+    for gasto in gastos:
+        somas[(gasto.categoria.strip() or "outros").lower()] += gasto.valor
+    return {nome: round(valor, 2) for nome, valor in somas.items()}
+
+
+def _categorias(gastos: list[Lancamento], anteriores: list[Lancamento] = (),
+                limites: list[dict] = ()) -> list[dict]:
+    """Saídas por categoria, da maior para a menor; o rabo vira "Demais categorias".
+    Cada uma leva quanto saiu no período de comparação (`anterior`) e, se a
+    categoria tiver limite de gasto, a situação dele (`limite`)."""
     por_categoria: dict[str, list[Lancamento]] = defaultdict(list)
     for gasto in gastos:
         por_categoria[_rotulo_da_categoria(gasto.categoria)].append(gasto)
+    antes = {_rotulo_da_categoria(nome): valor for nome, valor in _por_categoria(list(anteriores)).items()}
+    do_limite = {l["categoria"].lower(): l for l in limites if l.get("categoria")}
     total = sum(g.valor for g in gastos)
     linhas = sorted(
-        ({"nome": nome, "valor": round(sum(g.valor for g in itens), 2), "lancamentos": len(itens)}
+        ({"nome": nome, "valor": round(sum(g.valor for g in itens), 2), "lancamentos": len(itens),
+          "anterior": antes.get(nome, 0.0)}
          for nome, itens in por_categoria.items()),
         key=lambda linha: (-linha["valor"], linha["nome"]),
     )
@@ -158,11 +206,48 @@ def _categorias(gastos: list[Lancamento]) -> list[dict]:
             "nome": DEMAIS,
             "valor": round(sum(l["valor"] for l in resto), 2),
             "lancamentos": sum(l["lancamentos"] for l in resto),
+            "anterior": round(sum(l["anterior"] for l in resto), 2),
             "categorias": [l["nome"] for l in resto],
         }]
     for linha in linhas:
         linha["parte"] = round(linha["valor"] / total, 4) if total else 0.0
+        limite = do_limite.get(linha["nome"].lower())
+        if limite and linha["nome"] != DEMAIS:
+            linha["limite"] = {k: limite[k] for k in ("limite", "percentual", "status")}
     return linhas
+
+
+def _ultimos(lancamentos: list[Lancamento]) -> list[dict]:
+    """As movimentações mais recentes do período, entradas e saídas."""
+    recentes = sorted(lancamentos, key=lambda l: (l.dia.toordinal(), l.id), reverse=True)[:MAX_RECENTES]
+    return [
+        {
+            "id": l.id,
+            "tipo": l.tipo,
+            "descricao": (l.descricao or "").strip() or _rotulo_da_categoria(l.categoria),
+            "categoria": _rotulo_da_categoria(l.categoria),
+            "valor": l.valor,
+            "dia": l.dia.isoformat(),
+            "forma": (l.forma or "").strip() or None,
+        }
+        for l in recentes
+    ]
+
+
+def _limites(linhas, gastos: list[Lancamento], mes: date, hoje: date) -> list[dict]:
+    """Os limites que valem no mês, com o gasto do mês (até hoje, no mês em curso)."""
+    somas = _por_categoria(gastos)
+    validos = [l for l in linhas if limites_de_gasto.vale_no_mes(l, mes)]
+    return [limites_de_gasto.descrever(l, somas, mes, hoje) for l in validos]
+
+
+def _metas(linhas, hoje: date) -> list[dict]:
+    saida = []
+    for linha in linhas:
+        meta = metas_de_economia.descrever(linha, hoje)
+        meta["guardado_no_mes"] = round(float(linha.get("guardado_no_periodo") or 0), 2)
+        saida.append(meta)
+    return saida
 
 
 def _maiores_gastos(gastos: list[Lancamento]) -> list[dict]:
@@ -211,8 +296,10 @@ def _grafico_por_mes(lancamentos: list[Lancamento], de: date, ate: date) -> dict
     })
 
 
-def montar_painel(lancamentos: list[Lancamento], historico: Historico, mes: date, hoje: date) -> dict:
+def montar_painel(lancamentos: list[Lancamento], historico: Historico, mes: date, hoje: date,
+                  objetivos: Objetivos | None = None) -> dict:
     """Os números do painel para o mês `mes` (primeiro dia), vistos em `hoje`."""
+    objetivos = objetivos or Objetivos()
     mes = mes_valido(mes, hoje)
     atual = mes == hoje.replace(day=1)
     de = mes
@@ -250,6 +337,10 @@ def montar_painel(lancamentos: list[Lancamento], historico: Historico, mes: date
         )
         projecao = round(saidas + resto, 2)
 
+    limites = _limites(objetivos.limites, gastos, mes, hoje)
+    metas = _metas(objetivos.metas, hoje)
+    ativas = [m for m in metas if m["status"] == "ativa"]
+
     primeiro_mes = historico.primeiro_dia.replace(day=1) if historico.primeiro_dia else None
     evolucao_de = max(_somar_meses(mes, -(MESES_NA_EVOLUCAO - 1)), primeiro_mes or mes)
     evolucao_de = min(evolucao_de, mes)
@@ -281,8 +372,17 @@ def montar_painel(lancamentos: list[Lancamento], historico: Historico, mes: date
             "entradas": _soma(do_anterior, "entradas"),
             "saidas": _soma(do_anterior, "saidas"),
         },
-        "categorias": _categorias(gastos),
+        "categorias": _categorias(gastos, [l for l in do_anterior if l.tipo == "saidas"], limites),
         "maiores_gastos": _maiores_gastos(gastos),
+        "ultimos_lancamentos": _ultimos(do_mes),
+        "limites": limites,
+        "metas": metas,
+        "metas_resumo": {
+            "ativas": len(ativas),
+            "guardado_no_mes": round(sum(m["guardado_no_mes"] for m in metas), 2),
+            "guardado": round(sum(m["guardado"] for m in ativas), 2),
+            "valor_alvo": round(sum(m["valor_alvo"] for m in ativas), 2),
+        },
         "graficos": {
             "por_dia": _grafico_por_dia(gastos, de, ate),
             "por_mes": _grafico_por_mes(lancamentos, evolucao_de, ate),

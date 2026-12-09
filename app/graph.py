@@ -30,6 +30,7 @@ from app.tools.faq import faq_retriever
 from app.tools.financeiro import TOOLS
 from app.tools.memoria import TOOLS_MEMORIA
 from app.tools.metas import TOOLS_METAS
+from app.tools.limites import TOOLS_LIMITES
 from app.tools.perfil import TOOLS_PERFIL
 from app.tools.quadro import TOOLS_QUADRO
 
@@ -74,7 +75,7 @@ router_agent = create_agent(
 )
 financeiro_agent = create_agent(
     model=llm_especialista,
-    tools=TOOLS + TOOLS_METAS + TOOLS_MEMORIA + TOOLS_PERFIL,
+    tools=TOOLS + TOOLS_METAS + TOOLS_LIMITES + TOOLS_MEMORIA + TOOLS_PERFIL,
     middleware=[_prompt_com_data(FINANCEIRO_PROMPT_COMPLETO)],
 )
 agenda_agent = create_agent(
