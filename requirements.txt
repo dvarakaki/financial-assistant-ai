@@ -30,8 +30,9 @@ pypdf==6.13.2
 # Vetorização e Busca (FAISS)
 faiss-cpu==1.14.3
 
-# Google Calendar MCP (Etapa 5.2) — cliente MCP + OAuth Desktop
+# Google Agenda: MCP oficial do Google Calendar (com a Calendar API de reserva)
+# mcp fica no 1.x: o 2.x pede um protocolo (2026-07-28) que o servidor do Google ainda recusa.
 httpx==0.28.1
-mcp
+mcp==1.30.0
 google-auth==2.48.0
 google-auth-oauthlib

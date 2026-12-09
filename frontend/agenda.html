@@ -15,7 +15,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="assets/css/base.css?v=3" />
-  <link rel="stylesheet" href="assets/css/agenda.css" />
+  <link rel="stylesheet" href="assets/css/agenda.css?v=2" />
 </head>
 <body data-page="agenda">
   <a class="skip-link" href="#conteudo">Pular para a agenda</a>
@@ -34,6 +34,9 @@
           <h1 class="page-header__title">Agenda</h1>
         </div>
         <div class="page-header__actions">
+          <button class="btn btn--secondary btn--sm" type="button" id="google-botao" aria-haspopup="dialog" title="Google Agenda">
+            <span class="google-botao__icone"><span data-icon="calendar"></span><span class="google-botao__ponto" id="google-ponto" data-situacao="desligado" aria-hidden="true"></span></span><span class="rotulo-largo" id="google-botao-texto">Google Agenda</span>
+          </button>
           <button class="btn btn--secondary btn--sm" type="button" id="pedir-assessor" title="Marcar conversando com o assessor">
             <span data-icon="message"></span><span class="rotulo-largo">Marcar pelo assessor</span>
           </button>
@@ -185,7 +188,21 @@
     </form>
   </dialog>
 
+  <!-- Conexão com o Google Agenda (o conteúdo vem do agenda.js). -->
+  <dialog class="modal modal--google" id="google-janela" aria-labelledby="google-titulo">
+    <div class="modal__form">
+      <header class="modal__head">
+        <h2 class="modal__titulo" id="google-titulo">Google Agenda</h2>
+        <button class="icon-btn icon-btn--sm" type="button" data-fechar-google aria-label="Fechar">
+          <span data-icon="x"></span>
+        </button>
+      </header>
+      <div class="modal__corpo google" id="google-corpo"></div>
+      <footer class="modal__pe" id="google-pe"></footer>
+    </div>
+  </dialog>
+
   <script src="assets/js/ui.js?v=7"></script>
-  <script src="assets/js/agenda.js"></script>
+  <script src="assets/js/agenda.js?v=2"></script>
 </body>
 </html>

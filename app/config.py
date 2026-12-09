@@ -54,7 +54,13 @@ GOOGLE_CALENDAR_MCP_URL = _env(
     "GOOGLE_CALENDAR_MCP_URL",
     "https://calendarmcp.googleapis.com/mcp/v1",
 )
-GOOGLE_CALENDAR_ACCESS_TOKEN = _env("GOOGLE_CALENDAR_ACCESS_TOKEN")
+# Fora da máquina (Render), sem o arquivo acima: o client_id e o client_secret
+# do mesmo cliente OAuth, colados no painel. A conta conectada fica no banco.
+GOOGLE_OAUTH_CLIENT_ID = _env("GOOGLE_OAUTH_CLIENT_ID")
+GOOGLE_OAUTH_CLIENT_SECRET = _env("GOOGLE_OAUTH_CLIENT_SECRET")
+# Como as escritas chegam ao Google: "auto" (MCP oficial; se ele não estiver
+# ligado no projeto do Google Cloud, a Calendar API), "mcp" ou "rest".
+GOOGLE_AGENDA_TRANSPORTE = _env("GOOGLE_AGENDA_TRANSPORTE", "auto")
 
 # WhatsApp (Cloud API da Meta). Fora de OBRIGATORIAS: sem estas variáveis o
 # servidor sobe normalmente e só a rota /webhook/whatsapp fica desligada.
