@@ -265,7 +265,7 @@
       return;
     }
     if (!estado.compromissos.length) {
-      lista.innerHTML = '<li class="agenda__vazio">Nenhum compromisso neste dia. Para marcar um, <a href="index.html">peça ao assessor</a>.</li>';
+      lista.innerHTML = '<li class="agenda__vazio">Nenhum compromisso neste dia. Para marcar um, <a href="agenda.html">abra a agenda</a> ou <a href="index.html">peça ao assessor</a>.</li>';
       return;
     }
     lista.innerHTML = estado.compromissos.map((c) => `

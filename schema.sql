@@ -70,15 +70,24 @@ CREATE TABLE IF NOT EXISTS transactions_removidas (
 CREATE INDEX IF NOT EXISTS idx_transactions_removidas_em
   ON transactions_removidas (removido_em DESC);
 
+-- Agenda (tela agenda.html e tools do assessor). As cinco últimas colunas
+-- entram sozinhas na primeira chamada (app/agenda.py, garantir_colunas).
+-- Dia inteiro: start_time é a meia-noite do primeiro dia e end_time a do dia
+-- seguinte ao último. Cancelar não apaga: marca cancelado_em.
 CREATE TABLE IF NOT EXISTS events (
-  id           BIGSERIAL PRIMARY KEY,
-  title        TEXT NOT NULL,
-  start_time   TIMESTAMPTZ NOT NULL,
-  end_time     TIMESTAMPTZ,
-  location     TEXT,
-  notes        TEXT,
-  recorded_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  source_text  TEXT NOT NULL
+  id            BIGSERIAL PRIMARY KEY,
+  title         TEXT NOT NULL,
+  start_time    TIMESTAMPTZ NOT NULL,
+  end_time      TIMESTAMPTZ,
+  location      TEXT,
+  notes         TEXT,
+  recorded_at   TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  source_text   TEXT NOT NULL,
+  dia_inteiro   BOOLEAN NOT NULL DEFAULT FALSE,
+  cor           TEXT,                            -- azul, verde, roxo, rosa, laranja, amarelo, cinza
+  origem        TEXT NOT NULL DEFAULT 'chat',    -- chat (assessor) ou agenda (tela)
+  atualizado_em TIMESTAMPTZ,
+  cancelado_em  TIMESTAMPTZ
 );
 
 CREATE INDEX IF NOT EXISTS idx_events_start_time

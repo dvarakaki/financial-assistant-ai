@@ -173,6 +173,7 @@
   const NAV = [
     { id: 'chat', href: 'index.html', icone: 'message', rotulo: 'Conversa' },
     { id: 'quadro', href: 'quadro.html', icone: 'kanban', rotulo: 'Quadro do dia' },
+    { id: 'agenda', href: 'agenda.html', icone: 'calendar', rotulo: 'Agenda' },
     { id: 'painel', href: 'painel.html', icone: 'layout-dashboard', rotulo: 'Painel financeiro' },
   ];
   // Perfil financeiro e Monitoramento não ficam no menu: abrem a partir das
@@ -822,7 +823,9 @@
   });
 
   /* ------------------------------------------------ toasts */
-  function toast({ titulo, texto = '', tipo = 'info', duracao = 5000 }) {
+  // acao (opcional): { rotulo, aoClicar } vira um botão no aviso ("Desfazer");
+  // clicar nele chama aoClicar e fecha o aviso.
+  function toast({ titulo, texto = '', tipo = 'info', duracao = 5000, acao = null }) {
     let caixa = document.getElementById('toaster');
     if (!caixa) {
       caixa = document.createElement('div');
@@ -844,6 +847,7 @@
         <p class="toast__title">${escapar(titulo)}</p>
         ${texto ? `<p class="toast__text">${escapar(texto)}</p>` : ''}
       </div>
+      ${acao ? `<button class="btn btn--ghost btn--xs toast__acao" type="button">${escapar(acao.rotulo)}</button>` : ''}
       <button class="icon-btn icon-btn--sm toast__close" type="button" aria-label="Fechar aviso">${icon('x')}</button>
       ${duracao ? '<span class="toast__timer" aria-hidden="true"></span>' : ''}`;
 
@@ -859,6 +863,7 @@
     };
 
     el.querySelector('.toast__close').addEventListener('click', fechar);
+    el.querySelector('.toast__acao')?.addEventListener('click', () => { fechar(); acao.aoClicar(); });
     caixa.appendChild(el);
 
     if (duracao) {

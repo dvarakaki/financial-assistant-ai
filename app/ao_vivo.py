@@ -58,6 +58,7 @@ PASSOS_DAS_TOOLS: dict[str, tuple[str, str]] = {
     "limpar_lancamentos":          ("Conferindo os lançamentos para limpar…", "Limpeza conferida"),
     "add_event":                   ("Preparando o compromisso…", "Compromisso preparado"),
     "query_events":                ("Buscando seus compromissos…", "Compromissos consultados"),
+    "alterar_evento":              ("Preparando a mudança na agenda…", "Mudança na agenda preparada"),
     "add_google_event":            ("Enviando o evento ao Google Agenda…", "Google Agenda respondeu"),
     "consultar_quadro":            ("Lendo seu quadro do dia…", "Quadro do dia lido"),
     "bater_ponto":                 ("Preparando o ponto…", "Ponto preparado"),

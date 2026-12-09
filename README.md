@@ -13,7 +13,7 @@ Assessor virtual de finanças pessoais e agenda, construído com FastAPI e um si
 - **Limites de gasto**: "quero gastar no máximo 800 com comida por mês" ou "meu limite do mês é 3 mil" define um teto mensal (por categoria ou para o gasto total) com a tool `limite_gasto`, que também consulta e remove. Cada gasto lançado que mexe num limite volta com a situação dele, e o assessor avisa quanto já foi usado. As contas (restante, percentual, quanto dá por dia até o fim do mês, se está acima do ritmo) ficam em `app/limites.py`, as mesmas no chat e no painel.
 - **Painel financeiro**: os números do mês (entradas, gastos, saldo e o guardado nas metas, cada um comparado ao mesmo trecho do mês anterior), o ritmo do mês com projeção, gastos por dia, as metas de economia e os limites de gasto combinados com o assessor (com exemplos de pedido quando não há nenhum), categorias com variação e marca do limite, maiores gastos, evolução de 6 meses e as movimentações recentes.
 - **Pedidos em linguagem solta**: os especialistas deduzem o que a frase deixa claro (título, "dia 16" = o próximo dia 16, categoria) e perguntam só o que falta, numa pergunta só; a resposta seguinte ("às 14h") completa o pedido sem repetir nada. A data e um calendário curto entram no prompt a cada chamada de modelo (middleware `dynamic_prompt` em `app/graph.py`), e não mais uma vez só quando o servidor sobe.
-- **Agenda**: interpreta pedidos de compromissos e eventos (hoje sem persistência própria — ver [Limitações](#limitações-conhecidas)).
+- **Agenda**: um calendário no estilo do Google Agenda, com visões de dia, semana e mês, o mês em miniatura e os próximos compromissos. Clicar ou arrastar num horário vazio cria um evento; arrastar um evento muda o dia e a hora; puxar a borda de baixo muda o fim; excluir tem "Desfazer". Eventos de dia inteiro (de um ou vários dias), cores, local e notas. O assessor usa a mesma tabela `events`: o que ele marca pela conversa aparece no calendário (com o pedido original), e "remarca o dentista para sexta às 10h" ou "cancela a reunião de amanhã" mexem no evento com a tool `alterar_evento`. Atalhos: T (hoje), D/W/M (visões), J/K ou setas (navegar), C (novo evento).
 - **Configurações**: o cartão do usuário, no rodapé do menu, abre a conta, o tema e as telas de Perfil financeiro e Monitoramento (que saíram do menu principal). A barra de endereço mostra só o domínio em todas as telas; a página e os parâmetros ficam no histórico do navegador, então recarregar e voltar continuam funcionando.
 - **Quadro do dia**: um kanban no estilo da lousa (A fazer · Fazendo · Aguardando · Feito), com o ponto do dia e os compromissos da agenda. Funciona no computador, tablet e celular, e o assessor lê e mexe nele pela conversa ("o que eu tenho pra hoje?", "bata meu ponto", "terminei o teste em QA").
 - **FAQ**: responde sobre as regras do próprio AssessorIA a partir de um PDF, via RAG (FAISS + embeddings do Gemini).
@@ -68,6 +68,7 @@ fastAPI/
 │   ├── memory.py           # ciclo de vida da sessão no MongoDB (iniciar/salvar/encerrar/recuperar)
 │   ├── perfil.py           # domínio do perfil financeiro (Mongo + Qdrant)
 │   ├── quadro.py           # domínio do quadro do dia (cartões e ponto, Postgres)
+│   ├── agenda.py           # domínio da agenda (tabela events): ler por período, criar, editar, cancelar, restaurar
 │   ├── metas.py            # metas de economia: tabelas, contas do plano (falta, por mês, previsão)
 │   ├── limites.py          # limites de gasto por mês: tabela, contas (restante, por dia, ritmo)
 │   ├── lancamentos.py      # limpeza em massa dos lançamentos (resumo, cópia em transactions_removidas, DELETE)
@@ -77,13 +78,13 @@ fastAPI/
 │   ├── infra/              # clientes de storage externo, reaproveitados por várias tools
 │   │   ├── db.py           # get_conn() — Postgres
 │   │   └── vectorstore.py  # cliente Qdrant + embeddings
-│   ├── routes/             # chat.py, sessions.py, perfil.py, quadro.py, financeiro.py — cada rota só chama o domínio
+│   ├── routes/             # chat.py, sessions.py, perfil.py, quadro.py, agenda.py, financeiro.py — cada rota só chama o domínio
 │   └── tools/              # financeiro.py, metas.py, limites.py, agenda.py, quadro.py, calendario_google.py (MCP),
 │                           # faq.py, memoria.py, perfil.py
 ├── scripts/
 │   └── ingest_faq.py       # roda uma vez (ou quando o PDF mudar): python -m scripts.ingest_faq
 ├── frontend/                # HTML/CSS/JS puro, sem build step
-│   ├── index.html           # conversa · quadro.html · painel.html · conta.html (Configurações → perfil.html, monitor.html) · login.html
+│   ├── index.html           # conversa · quadro.html · agenda.html · painel.html · conta.html (Configurações → perfil.html, monitor.html) · login.html
 │   └── assets/              # css/ (base.css = sistema de design, graficos.css = gráficos, uma folha por tela), js/ (ui.js = menu, tema, ícones)
 ├── data/                    # PDF usado pela tool de FAQ
 ├── docs/
@@ -152,6 +153,10 @@ O chat abre em `http://127.0.0.1:8000/`, e a documentação interativa (Swagger)
 | `PATCH` / `DELETE` | `/quadro/cartoes/{id}` | Edita só os campos enviados / exclui o cartão |
 | `POST` | `/quadro/cartoes/{id}/mover` | Muda a coluna e a ordem (`coluna`, `ordem` com os ids da coluna de destino, `dia_vista`) |
 | `PUT` / `DELETE` | `/quadro/ponto/{dia}` | Bate o ponto (`entrada` em `HH:MM`, ou `null` para a hora atual) / apaga o ponto do dia |
+| `GET` | `/agenda/eventos?de=AAAA-MM-DD&ate=AAAA-MM-DD` | Eventos que tocam esses dias (até 100), no relógio de Brasília (`"2026-12-16T14:00"`), com `dia_inteiro`, `cor`, `origem` (`chat` ou `agenda`) e o pedido original dos que vieram da conversa |
+| `POST` | `/agenda/eventos` | Cria um evento (`titulo`, `inicio`, `fim`, `dia_inteiro`, `local`, `notas`, `cor`). Dia inteiro: `fim` é a meia-noite do dia seguinte ao último |
+| `PATCH` / `DELETE` | `/agenda/eventos/{id}` | Edita só os campos enviados (só `inicio` move o evento mantendo a duração) / cancela o evento |
+| `POST` | `/agenda/eventos/{id}/restaurar` | Desfaz o cancelamento |
 | `GET` | `/financeiro/painel?mes=AAAA-MM` | Painel do mês (padrão: o atual): gastos, entradas, saldo, variação contra o mesmo trecho do mês anterior, projeção, categorias (com variação e limite), maiores gastos, movimentações recentes, metas de economia, limites de gasto, gráficos por dia e dos últimos 6 meses e o saldo de todo o histórico |
 | `GET` | `/financeiro/lancamentos/resumo` | Quantos lançamentos existem, totais de entradas e saídas, primeiro e último dia e o maior `id` (usado pela tela Configurações antes de apagar) |
 | `POST` | `/financeiro/lancamentos/limpar` | Apaga todos os lançamentos. Exige `{"confirmacao": "APAGAR"}`; com `ate_id`, apaga só até esse id (o que estava no resumo mostrado). As linhas vão antes para `transactions_removidas` |
@@ -203,7 +208,7 @@ Observações:
 - **Histórico só do chat web**: o menu lista as conversas do `user_id` padrão; as do WhatsApp (`wa_<telefone>`) não aparecem. Mensagens gravadas antes do histórico existir abrem sem hora e sem gráfico.
 - **Tamanho dos prompts**: quando a cota do Gemini acaba, o especialista cai no Groq (`qwen/qwen3.8-27b`), que aceita 7.000 tokens de entrada por minuto. O pedido do especialista (prompt + esquema das tools) já ocupa uns 6.500, então o reserva só dá conta do primeiro passo de um turno curto; conversa longa ou turno com várias tools esbarra no limite. Ao mexer nos prompts ou nas tools, meça o tamanho antes.
 - **Metas e limites só pela conversa**: o painel mostra as metas e os limites, mas criar, alterar e remover é pelo assessor (os cartões abrem a conversa com o pedido escrito).
-- **Agenda ainda não persiste nada**: o especialista de agenda interpreta o pedido, mas não há tools de banco de dados para eventos ainda.
+- **Agenda sem repetição nem convidados**: os eventos são avulsos (nada de "toda segunda") e não mandam convite. Excluir só cancela (some da agenda e do assessor, mas a linha fica com `cancelado_em`). O Google Agenda recebe os eventos novos marcados pelo assessor (quando há token), mas as mudanças feitas na tela não vão para lá.
 
 ## Licença
 
