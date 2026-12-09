@@ -244,8 +244,13 @@ def executar_fluxo_assessor(
             if grafico:
                 ao_vivo.mostrar_grafico(grafico)
 
+        # A rota e os gráficos vão junto da resposta para o histórico da tela
+        # reabrir a conversa como ela foi vista (app/memory.py).
         salvar_mensagem(session_id, "human",     pergunta_usuario_anonimizado, user_id=user_id)
-        salvar_mensagem(session_id, "assistant", resposta, user_id=user_id)
+        salvar_mensagem(
+            session_id, "assistant", resposta, user_id=user_id,
+            rota=rota or None, graficos=ao_vivo.graficos,
+        )
 
         status = "ok"
         return resposta

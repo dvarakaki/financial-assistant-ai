@@ -14,20 +14,29 @@ Documento
   "session_id":    "uuid-da-conversa",
   "user_id":       "usuario_teste",
   "iniciada_em":   datetime,
-  "atualizada_em": datetime,
+  "atualizada_em": datetime,                  # hora da última mensagem
+  "encerrada_em":  datetime,                  # só depois de encerrar_sessao()
   "resumo":        "Usuário registrou Pix de R$50...",
   "mensagens":     [
-    {"role": "usuario",     "content": "oi"},
-    {"role": "assistente", "content": "Olá!"}
+    {"role": "human",     "content": "oi", "em": datetime},
+    {"role": "assistant", "content": "Olá!", "em": datetime,
+     "rota": "financeiro", "graficos": [...]}     # rota e graficos: opcionais
   ]
 }
+
+Uma conversa reaberta pelo histórico depois de encerrada ganha um documento
+novo com o MESMO session_id (o encerrado guarda o resumo daquele trecho).
+Por isso a conversa, para a tela, é o conjunto dos documentos do session_id.
 
 Funções
 ----------------
   iniciar_sessao(session_id, user_id)        → cria documento no MongoDB
   salvar_mensagem(session_id, role, content)  → adiciona mensagem na sessão ativa
-  mensagens_recentes(session_id)              → últimas mensagens da sessão ativa (memória de curto prazo)
+  mensagens_recentes(session_id)              → últimas mensagens da conversa (memória de curto prazo)
   encerrar_sessao(session_id)                 → gera resumo e salva no documento + Qdrant
+  listar_conversas(user_id)                   → conversas do usuário, da mais recente (histórico da tela)
+  mensagens_da_conversa(session_id, user_id)  → todas as mensagens de uma conversa
+  apagar_conversa(session_id, user_id)        → apaga a conversa do Mongo e os resumos do Qdrant
 """
 
 import uuid
@@ -118,16 +127,32 @@ def iniciar_sessao(session_id: str, user_id: str = "usuario_teste") -> None:
 
 
 def salvar_mensagem(
-    session_id: str, role: str, content: str, user_id: str = "usuario_teste"
+    session_id: str,
+    role: str,
+    content: str,
+    user_id: str = "usuario_teste",
+    rota: str | None = None,
+    graficos: list[dict] | None = None,
 ) -> None:
+    """Acrescenta uma mensagem à conversa. `em` guarda a hora para a tela do
+    histórico; `rota` e `graficos` (só nas respostas do assessor) deixam a
+    conversa reaberta igual à que a pessoa viu: o especialista consultado e os
+    gráficos aprovados pelo juiz."""
     iniciar_sessao(session_id, user_id=user_id)
     doc_id = _doc_id_da_sessao(session_id)
+
+    agora = _agora()
+    mensagem = {"role": role, "content": content, "em": agora}
+    if rota:
+        mensagem["rota"] = rota
+    if graficos:
+        mensagem["graficos"] = graficos
 
     col_sessoes.update_one(
         {"_id": doc_id},
         {
-            "$push": {"mensagens": {"role": role, "content": content}},
-            "$set":  {"atualizada_em": _agora()},
+            "$push": {"mensagens": mensagem},
+            "$set":  {"atualizada_em": agora},
         },
     )
 
@@ -151,14 +176,24 @@ def mensagens_recentes(
 
     `limite` conta mensagens (8 = as últimas 4 trocas). Mensagens longas são
     cortadas em `max_caracteres` para o contexto não crescer sem controle.
-    """
-    doc_id = _doc_id_da_sessao(session_id)
-    if not doc_id:
-        return []
 
-    doc = col_sessoes.find_one({"_id": doc_id}, {"mensagens": {"$slice": -limite}})
+    Lê todos os documentos do session_id, não só o aberto: quem reabre uma
+    conversa antiga pelo histórico e continua escrevendo espera que o
+    assessor lembre do que foi dito ali.
+    """
+    brutas: list[dict] = []
+    docs = (
+        col_sessoes
+        .find({"session_id": session_id}, {"mensagens": {"$slice": -limite}})
+        .sort("iniciada_em", -1)
+    )
+    for doc in docs:
+        brutas = doc.get("mensagens", []) + brutas
+        if len(brutas) >= limite:
+            break
+
     historico = []
-    for msg in (doc or {}).get("mensagens", []):
+    for msg in brutas[-limite:]:
         papel = _PAPEIS_DOS_AGENTES.get(msg.get("role"))
         conteudo = str(msg.get("content") or "").strip()
         if not papel or not conteudo:
@@ -188,9 +223,12 @@ def encerrar_sessao(session_id: str) -> str:
 
     resumo = _gerar_resumo(doc["mensagens"])
 
+    # encerrada_em, e não atualizada_em: esta é a hora da última mensagem e
+    # ordena o histórico da tela. Encerrar ao trocar de conversa não pode
+    # jogar uma conversa de ontem para o topo, como se fosse de agora.
     col_sessoes.update_one(
         {"_id": doc_id},
-        {"$set": {"resumo": resumo, "atualizada_em": _agora()}},
+        {"$set": {"resumo": resumo, "encerrada_em": _agora()}},
     )
 
     # Salva o embedding do resumo no Qdrant para busca semântica futura.
@@ -262,3 +300,114 @@ def recuperar_historico(user_id: str, busca: str = "", limite: int = 3) -> list[
 def recuperar_mensagens(doc_id: str) -> list[dict]:
     doc = col_sessoes.find_one({"_id": doc_id}, {"mensagens": 1})
     return doc["mensagens"] if doc else []
+
+
+# ------------------------------------------------------------ histórico da tela
+# O menu lateral do chat lista as conversas e reabre qualquer uma delas.
+# Tudo aqui é leitura do que salvar_mensagem já gravou, agrupado por
+# session_id (ver a nota no topo: uma conversa pode ter vários documentos).
+
+_TAMANHO_DO_TITULO = 80
+_PAPEIS_DA_TELA = {
+    "human": "usuario", "usuario": "usuario", "user": "usuario",
+    "assistant": "assessor", "assistente": "assessor",
+}
+
+
+def _utc(momento: datetime | None) -> datetime | None:
+    """O pymongo devolve datetime sem fuso, mas tudo aqui é gravado em UTC.
+    Sem o fuso, o navegador leria a hora como local (3 h de diferença)."""
+    if momento is None or momento.tzinfo is not None:
+        return momento
+    return momento.replace(tzinfo=timezone.utc)
+
+
+def _titulo(primeira: dict | None) -> str:
+    texto = " ".join(str((primeira or {}).get("content") or "").split())
+    if not texto:
+        return "Conversa sem título"
+    if len(texto) > _TAMANHO_DO_TITULO:
+        texto = texto[:_TAMANHO_DO_TITULO].rstrip() + "…"
+    return texto
+
+
+def listar_conversas(user_id: str, limite: int = 50) -> list[dict]:
+    """Conversas do usuário com ao menos uma mensagem, da mais recente para a
+    mais antiga. O título é a primeira mensagem; o resumo, o do último trecho
+    encerrado (vazio enquanto a conversa nunca foi encerrada)."""
+    pipeline = [
+        {"$match": {"user_id": user_id, "mensagens.0": {"$exists": True}}},
+        {"$sort": {"iniciada_em": 1}},
+        {"$group": {
+            "_id":             "$session_id",
+            "iniciada_em":     {"$first": "$iniciada_em"},
+            "atualizada_em":   {"$max": "$atualizada_em"},
+            "primeira":        {"$first": {"$arrayElemAt": ["$mensagens", 0]}},
+            "resumos":         {"$push": "$resumo"},
+            "total_mensagens": {"$sum": {"$size": "$mensagens"}},
+        }},
+        {"$sort": {"atualizada_em": -1}},
+        {"$limit": limite},
+    ]
+    conversas = []
+    for c in col_sessoes.aggregate(pipeline):
+        resumo = next((r for r in reversed(c["resumos"]) if r), None)
+        conversas.append({
+            "session_id":      c["_id"],
+            "titulo":          _titulo(c.get("primeira")),
+            "iniciada_em":     _utc(c["iniciada_em"]),
+            "atualizada_em":   _utc(c["atualizada_em"]),
+            "total_mensagens": c["total_mensagens"],
+            "resumo":          resumo,
+        })
+    return conversas
+
+
+def mensagens_da_conversa(session_id: str, user_id: str) -> list[dict]:
+    """Todas as mensagens da conversa, na ordem em que aconteceram, no formato
+    da tela. Conversa de outro usuário (ou inexistente) devolve lista vazia."""
+    docs = (
+        col_sessoes
+        .find({"session_id": session_id, "user_id": user_id}, {"mensagens": 1})
+        .sort("iniciada_em", 1)
+    )
+    mensagens = []
+    for doc in docs:
+        for msg in doc.get("mensagens", []):
+            papel = _PAPEIS_DA_TELA.get(msg.get("role"))
+            texto = str(msg.get("content") or "")
+            if not papel or not texto.strip():
+                continue
+            mensagens.append({
+                "papel":    papel,
+                "texto":    texto,
+                "em":       _utc(msg.get("em")),
+                "rota":     msg.get("rota"),
+                "graficos": msg.get("graficos") or [],
+            })
+    return mensagens
+
+
+def apagar_conversa(session_id: str, user_id: str) -> bool:
+    """Apaga a conversa inteira: os documentos do Mongo e, antes deles, os
+    resumos que encerrar_sessao() pôs no Qdrant (o id do ponto é o _id do
+    documento). Sem isso, a tool buscar_historico continuaria achando o
+    resumo de uma conversa que sumiu da tela.
+
+    Se o Qdrant falhar, a exceção sobe e o Mongo fica intacto: nada apagado
+    pela metade. Devolve False quando não havia conversa para apagar."""
+    filtro = {"session_id": session_id, "user_id": user_id}
+    docs = list(col_sessoes.find(filtro, {"_id": 1, "resumo": 1}))
+    if not docs:
+        return False
+
+    com_resumo = [d["_id"] for d in docs if d.get("resumo")]
+    if com_resumo:
+        qdrant.delete(
+            collection_name=COLLECTION_MEMORIA,
+            points_selector=models.PointIdsList(points=com_resumo),
+        )
+
+    col_sessoes.delete_many(filtro)
+    _sessoes_ativas.pop(session_id, None)
+    return True

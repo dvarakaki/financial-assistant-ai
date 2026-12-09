@@ -1,4 +1,4 @@
-from datetime import date, time
+from datetime import date, datetime, time
 from typing import Literal
 
 from pydantic import BaseModel, Field, field_validator, model_validator
@@ -38,6 +38,36 @@ class SessionResponse(BaseModel):
     """O que a api devolve nas rotas de ciclo de vida da sessão (iniciar/encerrar)"""
     session_id: str
     resumo: str | None = None
+
+
+class ConversaResumo(BaseModel):
+    """Um item do histórico de conversas (GET /sessions)."""
+    session_id: str
+    titulo: str = Field(..., description="A primeira mensagem do usuário, encurtada.")
+    iniciada_em: datetime
+    atualizada_em: datetime
+    total_mensagens: int
+    resumo: str | None = Field(
+        default=None,
+        description="Resumo do último trecho encerrado; null se a conversa nunca foi encerrada.",
+    )
+
+
+class MensagemDaConversa(BaseModel):
+    """Uma mensagem de uma conversa reaberta pelo histórico."""
+    papel: Literal["usuario", "assessor"]
+    texto: str
+    em: datetime | None = Field(
+        default=None, description="Hora da mensagem; null nas gravadas antes do histórico existir."
+    )
+    rota: str | None = Field(default=None, description="Especialista que respondeu (só do assessor).")
+    graficos: list[dict] = Field(default_factory=list)
+
+
+class ConversaDetalhe(BaseModel):
+    """GET /sessions/{session_id}/mensagens. Lista vazia: conversa nova ou de outro usuário."""
+    session_id: str
+    mensagens: list[MensagemDaConversa]
 
 class PerfilRequest(BaseModel):
     """Contrato com a tela Perfil — o POST /perfil aceita exatamente estes

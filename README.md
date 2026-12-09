@@ -138,6 +138,9 @@ O chat abre em `http://127.0.0.1:8000/`, e a documentação interativa (Swagger)
 | `POST` | `/chat/stream` | Mesma conversa, contada ao vivo em NDJSON: passos do fluxo e das tools, resumo do raciocínio do Gemini e, depois do juiz, o gráfico (se houver) e a resposta (eventos em `app/ao_vivo.py`). É a rota que o chat web usa |
 | `POST` | `/sessions/{session_id}/iniciar` | Abre uma sessão explicitamente (opcional — `/chat` já abre sozinho) |
 | `POST` | `/sessions/{session_id}/encerrar` | Encerra a sessão: gera o resumo via LLM e grava no Mongo |
+| `GET` | `/sessions?limite=50` | Histórico de conversas do menu lateral: título (primeira mensagem), datas, total de mensagens e resumo, da mais recente para a mais antiga |
+| `GET` | `/sessions/{session_id}/mensagens` | Todas as mensagens de uma conversa, com hora, especialista e gráficos (lista vazia para conversa nova) |
+| `DELETE` | `/sessions/{session_id}` | Apaga a conversa do Mongo e os resumos dela do Qdrant (404 se não existe; 503 se o Qdrant falhar, e aí nada é apagado) |
 | `GET` | `/quadro?data=AAAA-MM-DD` | Quadro de um dia (padrão: hoje): cartões visíveis, ponto e compromissos da agenda. Um cartão pendente aparece do seu dia em diante até ir para "Feito" |
 | `POST` | `/quadro/cartoes` | Cria um cartão (`titulo`, `coluna`, `etiqueta`, `horario`, `notas`, `dia`) |
 | `PATCH` / `DELETE` | `/quadro/cartoes/{id}` | Edita só os campos enviados / exclui o cartão |
@@ -190,7 +193,8 @@ Observações:
 ## Limitações conhecidas
 
 - **`session_id` identifica a conversa, não a pessoa**: o frontend sorteia um UUID novo a cada "nova conversa", então a memória de longo prazo só funciona enquanto o mesmo id for reutilizado entre sessões (ex.: via um `user_id` fixo, ainda não implementado no frontend).
-- **Fechar a aba não gera resumo**: só o botão "nova conversa" chama `POST /sessions/{id}/encerrar`. Sem isso, a conversa fica salva mas invisível para a memória de longo prazo.
+- **Fechar a aba não gera resumo**: só o botão "nova conversa" e a troca de conversa pelo histórico chamam `POST /sessions/{id}/encerrar`. Sem isso, a conversa fica salva (e aparece no histórico) mas invisível para a memória de longo prazo.
+- **Histórico só do chat web**: o menu lista as conversas do `user_id` padrão; as do WhatsApp (`wa_<telefone>`) não aparecem. Mensagens gravadas antes do histórico existir abrem sem hora e sem gráfico.
 - **Agenda ainda não persiste nada**: o especialista de agenda interpreta o pedido, mas não há tools de banco de dados para eventos ainda.
 
 ## Licença

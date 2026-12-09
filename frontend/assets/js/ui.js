@@ -209,6 +209,15 @@
         ${itens}
       </nav>
 
+      <section class="historico" aria-labelledby="historico-titulo">
+        <div class="historico__cabeca">
+          <p class="nav__label" id="historico-titulo">Conversas</p>
+        </div>
+        <div class="historico__corpo" id="historico" aria-busy="true">
+          <div class="historico__esqueleto" aria-hidden="true"><span></span><span></span><span></span></div>
+        </div>
+      </section>
+
       <div class="sidebar__foot">
         <div class="segmented" role="group" aria-label="Tema da interface">
           <button type="button" data-theme-choice="system" aria-pressed="false" title="Seguir o sistema">
@@ -564,6 +573,212 @@
     setTimeout(() => { if (el.isConnected) el.remove(); }, 1000);
   }
 
+  /* ------------------------------------------------ janela de confirmação */
+  // Pergunta antes de uma ação que não se desfaz. Devolve (em promessa)
+  // true só se a pessoa confirmar; Esc, Cancelar ou clicar fora dão false.
+  // O foco começa em Cancelar: Enter por reflexo não apaga nada.
+  function confirmar({ titulo, texto = '', rotulo = 'Apagar', icone = 'trash' }) {
+    return new Promise((resolver) => {
+      const janela = document.createElement('dialog');
+      janela.className = 'janela';
+      janela.setAttribute('aria-labelledby', 'confirmar-titulo');
+      janela.setAttribute('aria-describedby', 'confirmar-texto');
+      janela.innerHTML = `
+        <form class="janela__form" method="dialog">
+          <div class="janela__corpo">
+            <span class="janela__icone">${icon(icone)}</span>
+            <h2 class="janela__titulo" id="confirmar-titulo"></h2>
+            <p class="janela__texto" id="confirmar-texto"></p>
+          </div>
+          <div class="janela__pe">
+            <button class="btn btn--secondary btn--sm" type="submit" value="nao">Cancelar</button>
+            <button class="btn btn--sm janela__apagar" type="submit" value="sim">${icon(icone)}<span></span></button>
+          </div>
+        </form>`;
+      janela.querySelector('.janela__titulo').textContent = titulo;
+      janela.querySelector('.janela__texto').textContent = texto;
+      janela.querySelector('.janela__apagar span').textContent = rotulo;
+      // clicar no fundo escurecido (fora da caixa) também cancela
+      janela.addEventListener('click', (evento) => { if (evento.target === janela) janela.close('nao'); });
+      janela.addEventListener('close', () => {
+        resolver(janela.returnValue === 'sim');
+        janela.remove();
+      });
+      document.body.appendChild(janela);
+      janela.showModal();
+      janela.querySelector('[value="nao"]').focus();
+    });
+  }
+
+  /* ------------------------------------------------ histórico de conversas */
+  // O menu lateral lista as conversas guardadas no servidor (GET /sessions).
+  // Na tela do chat, clicar numa delas avisa o chat.js (evento
+  // ui:abrir-conversa), que troca a conversa sem recarregar a página. Nas
+  // outras telas, o pedido vai pelo sessionStorage e a página do chat abre.
+  // A conversa em andamento é a do localStorage, a mesma chave do chat.js.
+  const CHAVE_ABRIR_CONVERSA = 'assessoria_abrir_conversa';
+  let conversas = [];
+  let conversaAtual = null;
+  let pedidoDoHistorico = 0;
+
+  function caixaDoHistorico() {
+    return document.getElementById('historico');
+  }
+
+  // Hoje, Ontem, Últimos 7 dias, Últimos 30 dias e, depois, por mês.
+  function grupoDaData(iso) {
+    const data = new Date(iso);
+    if (Number.isNaN(data.getTime())) return 'Mais antigas';
+    const meiaNoite = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+    const dias = Math.round((meiaNoite(new Date()) - meiaNoite(data)) / 86400000);
+    if (dias <= 0) return 'Hoje';
+    if (dias === 1) return 'Ontem';
+    if (dias < 7) return 'Últimos 7 dias';
+    if (dias < 30) return 'Últimos 30 dias';
+    const mes = data.toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' });
+    return mes.charAt(0).toUpperCase() + mes.slice(1);
+  }
+
+  function quando(iso) {
+    const data = new Date(iso);
+    if (Number.isNaN(data.getTime())) return '';
+    return data.toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+  }
+
+  function desenharHistorico() {
+    const caixa = caixaDoHistorico();
+    if (!caixa) return;
+    caixa.removeAttribute('aria-busy');
+    if (!conversas.length) {
+      caixa.innerHTML = '<p class="historico__aviso">As conversas aparecem aqui depois da primeira mensagem.</p>';
+      return;
+    }
+
+    const grupos = new Map();
+    for (const conversa of conversas) {
+      const nome = grupoDaData(conversa.atualizada_em);
+      if (!grupos.has(nome)) grupos.set(nome, []);
+      grupos.get(nome).push(conversa);
+    }
+
+    caixa.innerHTML = '';
+    let n = 0;
+    for (const [nome, itens] of grupos) {
+      const idGrupo = `historico-grupo-${n++}`;
+      const grupo = document.createElement('div');
+      grupo.className = 'historico__grupo';
+      grupo.innerHTML = `<p class="historico__dia" id="${idGrupo}"></p><ul class="historico__lista" aria-labelledby="${idGrupo}"></ul>`;
+      grupo.firstElementChild.textContent = nome;
+      const lista = grupo.lastElementChild;
+      for (const conversa of itens) {
+        const li = document.createElement('li');
+        li.className = 'historico__item';
+        li.dataset.sessao = conversa.session_id;
+        li.innerHTML = `
+          <button class="historico__abrir" type="button" data-abrir-conversa>
+            <span class="historico__titulo"></span>
+          </button>
+          <button class="icon-btn icon-btn--sm historico__apagar" type="button" data-apagar-conversa>${icon('trash')}</button>`;
+        const abrir = li.querySelector('.historico__abrir');
+        li.querySelector('.historico__titulo').textContent = conversa.titulo;
+        const detalhes = [quando(conversa.atualizada_em), `${conversa.total_mensagens} mensagens`].filter(Boolean).join(' · ');
+        abrir.title = `${conversa.titulo}\n${detalhes}`;
+        li.querySelector('.historico__apagar').setAttribute('aria-label', `Apagar a conversa “${conversa.titulo}”`);
+        li.querySelector('.historico__apagar').title = 'Apagar conversa';
+        lista.appendChild(li);
+      }
+      caixa.appendChild(grupo);
+    }
+    marcarConversaAtual(conversaAtual);
+  }
+
+  async function carregarHistorico() {
+    const caixa = caixaDoHistorico();
+    if (!caixa) return;
+    const pedido = ++pedidoDoHistorico;
+    try {
+      const resposta = await api('/sessions?limite=100');
+      if (!resposta.ok) throw new Error(`status ${resposta.status}`);
+      const dados = await resposta.json();
+      if (pedido !== pedidoDoHistorico) return;   // chegou uma resposta mais nova antes
+      conversas = Array.isArray(dados) ? dados : [];
+      desenharHistorico();
+    } catch (erro) {
+      if (pedido !== pedidoDoHistorico) return;
+      console.warn('Não consegui carregar o histórico de conversas:', erro);
+      // com a lista já na tela, uma falha ao atualizar não apaga o que está lá
+      if (conversas.length) return;
+      caixa.removeAttribute('aria-busy');
+      caixa.innerHTML = `
+        <p class="historico__aviso">Não consegui carregar as conversas.<br>
+          <button class="btn btn--ghost btn--xs" type="button" data-recarregar-historico>${icon('rotate-ccw')}<span>Tentar de novo</span></button>
+        </p>`;
+    }
+  }
+
+  // Destaca a conversa aberta no chat (só na tela do chat; nas outras,
+  // nenhuma conversa está "aberta").
+  function marcarConversaAtual(id) {
+    conversaAtual = id || null;
+    const caixa = caixaDoHistorico();
+    if (!caixa) return;
+    caixa.querySelectorAll('.historico__item').forEach((li) => {
+      const botao = li.querySelector('.historico__abrir');
+      if (li.dataset.sessao === conversaAtual) botao.setAttribute('aria-current', 'true');
+      else botao.removeAttribute('aria-current');
+    });
+  }
+
+  // Liga/desliga o "carregando" de uma conversa enquanto o chat a busca.
+  function conversaCarregando(id, carregando) {
+    const li = caixaDoHistorico()?.querySelector(`.historico__item[data-sessao="${CSS.escape(id)}"]`);
+    li?.querySelector('.historico__abrir').classList.toggle('is-carregando', carregando);
+  }
+
+  function abrirConversaDoHistorico(id) {
+    fecharMenu(false);
+    if (document.body.dataset.page === 'chat') {
+      document.dispatchEvent(new CustomEvent('ui:abrir-conversa', { detail: { sessionId: id } }));
+      return;
+    }
+    try { sessionStorage.setItem(CHAVE_ABRIR_CONVERSA, id); } catch { /* sem sessionStorage: abre a conversa atual */ }
+    window.location.href = 'index.html';
+  }
+
+  async function apagarConversaDoHistorico(id) {
+    const conversa = conversas.find((c) => c.session_id === id);
+    if (!conversa) return;
+    // apagar a conversa aberta enquanto o assessor ainda responde nela
+    // deixaria a resposta sem lugar para ser gravada
+    if (id === conversaAtual && document.body.hasAttribute('data-respondendo')) {
+      toast({ titulo: 'Espere a resposta terminar', texto: 'Depois disso você pode apagar esta conversa.' });
+      return;
+    }
+    const ok = await confirmar({
+      titulo: 'Apagar esta conversa?',
+      texto: `“${conversa.titulo}” sai do histórico e da memória do assessor. Não dá para desfazer. Lançamentos e eventos registrados nela continuam salvos.`,
+      rotulo: 'Apagar conversa',
+    });
+    if (!ok) return;
+
+    try {
+      const resposta = await api(`/sessions/${encodeURIComponent(id)}`, { method: 'DELETE' });
+      if (!resposta.ok && resposta.status !== 404) {
+        let detalhe = '';
+        try { detalhe = (await resposta.json()).detail; } catch { /* sem corpo */ }
+        throw new Error(typeof detalhe === 'string' && detalhe ? detalhe : 'Não consegui apagar a conversa agora.');
+      }
+    } catch (erro) {
+      toast({ tipo: 'erro', titulo: 'A conversa não foi apagada', texto: erro.message });
+      return;
+    }
+
+    conversas = conversas.filter((c) => c.session_id !== id);
+    desenharHistorico();
+    toast({ tipo: 'ok', titulo: 'Conversa apagada' });
+    document.dispatchEvent(new CustomEvent('ui:conversa-apagada', { detail: { sessionId: id } }));
+  }
+
   /* ------------------------------------------------ aviso na aba */
   // Resposta chegou com a aba em segundo plano: o ícone da aba ganha um
   // ponto e o título mostra quantas chegaram. Some ao voltar para a aba.
@@ -681,6 +896,15 @@
 
     if (alvo.closest('[data-logout]')) { sair(); return; }
 
+    const itemDoHistorico = alvo.closest('.historico__item');
+    if (itemDoHistorico) {
+      const id = itemDoHistorico.dataset.sessao;
+      if (alvo.closest('[data-apagar-conversa]')) apagarConversaDoHistorico(id);
+      else if (alvo.closest('[data-abrir-conversa]')) abrirConversaDoHistorico(id);
+      return;
+    }
+    if (alvo.closest('[data-recarregar-historico]')) { carregarHistorico(); return; }
+
     if (alvo.closest('[data-nova-conversa]')) {
       fecharMenu(false);
       if (document.body.dataset.page === 'chat') {
@@ -720,6 +944,7 @@
   pintarIcones();
   marcarTema(lerTema());
   preencherUsuario();
+  carregarHistorico();
 
   window.UI = {
     API_BASE,
@@ -741,5 +966,14 @@
     avisarNaAba,
     animarLista,
     tirarDaLista,
+    confirmar,
+    // usado pelo chat.js: atualizar a lista depois de cada resposta,
+    // destacar a conversa aberta e mostrar qual está sendo carregada
+    historico: {
+      recarregar: carregarHistorico,
+      marcarAtual: marcarConversaAtual,
+      carregando: conversaCarregando,
+      CHAVE_ABRIR: CHAVE_ABRIR_CONVERSA,
+    },
   };
 })();
