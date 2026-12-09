@@ -47,14 +47,14 @@
           <!-- O filtro do painel: o mês. Tudo abaixo segue o mês escolhido. -->
           <section class="periodo card" aria-label="Mês do painel">
             <div class="periodo__mes">
-              <button class="icon-btn" type="button" id="mes-anterior" aria-label="Mês anterior" title="Mês anterior" disabled>
+              <button class="icon-btn" type="button" id="mes-anterior" aria-label="Mês anterior" title="Mês anterior (←)" disabled>
                 <span data-icon="chevron-left"></span>
               </button>
               <div class="periodo__textos">
-                <span class="periodo__rotulo">Mês</span>
+                <span class="periodo__rotulo" id="mes-trecho">Mês</span>
                 <h2 class="periodo__valor" id="mes-valor" aria-live="polite">—</h2>
               </div>
-              <button class="icon-btn" type="button" id="mes-seguinte" aria-label="Mês seguinte" title="Mês seguinte" disabled>
+              <button class="icon-btn" type="button" id="mes-seguinte" aria-label="Mês seguinte" title="Mês seguinte (→)" disabled>
                 <span data-icon="chevron-right"></span>
               </button>
               <button class="btn btn--ghost btn--xs periodo__hoje" type="button" id="mes-atual" hidden>Voltar para este mês</button>
@@ -72,29 +72,74 @@
           </div>
 
           <div class="painel__conteudo">
-            <section class="resumo" aria-label="Números do mês">
-              <article class="card destaque">
-                <span class="destaque__rotulo" id="destaque-rotulo">Gastos do mês</span>
-                <span class="destaque__valor" id="destaque-valor">—</span>
-                <span class="variacao" id="variacao" hidden></span>
+            <!-- Os quatro números do mês, cada um com a comparação ao mesmo trecho do mês anterior. -->
+            <section class="kpis" aria-label="Números do mês">
+              <article class="card kpi kpi--entradas">
+                <div class="kpi__topo"><span class="kpi__icone" data-icon="arrow-down-left"></span><h3 class="kpi__rotulo">Entradas</h3></div>
+                <span class="kpi__valor" id="kpi-entradas">—</span>
+                <span class="delta" id="kpi-entradas-delta" hidden></span>
+                <span class="kpi__nota" id="kpi-entradas-nota">&nbsp;</span>
+              </article>
+              <article class="card kpi kpi--saidas">
+                <div class="kpi__topo"><span class="kpi__icone" data-icon="arrow-up-right"></span><h3 class="kpi__rotulo" id="kpi-saidas-rotulo">Gastos</h3></div>
+                <span class="kpi__valor" id="kpi-saidas">—</span>
+                <span class="delta" id="kpi-saidas-delta" hidden></span>
+                <span class="kpi__nota" id="kpi-saidas-nota">&nbsp;</span>
+              </article>
+              <article class="card kpi kpi--saldo">
+                <div class="kpi__topo"><span class="kpi__icone" data-icon="wallet"></span><h3 class="kpi__rotulo" id="kpi-saldo-rotulo">Sobrou no mês</h3></div>
+                <span class="kpi__valor" id="kpi-saldo">—</span>
+                <span class="delta" id="kpi-saldo-delta" hidden></span>
+                <span class="kpi__nota" id="kpi-saldo-nota">&nbsp;</span>
+              </article>
+              <article class="card kpi kpi--metas">
+                <div class="kpi__topo"><span class="kpi__icone" data-icon="piggy-bank"></span><h3 class="kpi__rotulo" id="kpi-metas-rotulo">Guardado neste mês</h3></div>
+                <span class="kpi__valor" id="kpi-metas">—</span>
+                <span class="kpi__nota" id="kpi-metas-nota">&nbsp;</span>
+              </article>
+            </section>
+
+            <!-- Ritmo: quanto das entradas já saiu, média, projeção; ao lado, os gastos de cada dia. -->
+            <section class="linha linha--ritmo">
+              <article class="card bloco ritmo" aria-labelledby="titulo-ritmo">
+                <header class="bloco__topo">
+                  <h3 class="bloco__titulo" id="titulo-ritmo"><span data-icon="gauge"></span>Ritmo do mês</h3>
+                  <span class="bloco__sub" id="ritmo-sub"></span>
+                </header>
                 <div class="medidor" id="medidor" hidden>
                   <div class="medidor__trilho" aria-hidden="true"><span class="medidor__barra" id="medidor-barra"></span></div>
                   <span class="medidor__texto" id="medidor-texto"></span>
                 </div>
-                <ul class="destaque__notas" id="destaque-notas"></ul>
+                <dl class="ritmo__lista" id="ritmo-lista"></dl>
               </article>
+              <div class="painel__grafico" id="grafico-dia"></div>
+            </section>
 
-              <article class="card numero">
-                <span class="numero__rotulo"><span data-icon="banknote"></span>Entradas</span>
-                <span class="numero__valor" id="entradas-valor">—</span>
-                <span class="numero__nota" id="entradas-nota">&nbsp;</span>
-              </article>
-
-              <article class="card numero">
-                <span class="numero__rotulo"><span data-icon="wallet"></span><span id="saldo-rotulo">Sobrou no mês</span></span>
-                <span class="numero__valor" id="saldo-valor">—</span>
-                <span class="numero__nota" id="saldo-nota">&nbsp;</span>
-              </article>
+            <!-- O que a pessoa combinou com o assessor: metas de economia e limites de gasto. -->
+            <section class="objetivos" aria-labelledby="titulo-objetivos">
+              <header class="secao__topo">
+                <div>
+                  <h2 class="secao__titulo" id="titulo-objetivos">Metas e limites</h2>
+                  <p class="secao__sub">O que você combinou com o assessor. Para criar ou ajustar, é só pedir na conversa.</p>
+                </div>
+              </header>
+              <div class="objetivos__grade">
+                <article class="card bloco" aria-labelledby="titulo-metas">
+                  <header class="bloco__topo">
+                    <h3 class="bloco__titulo" id="titulo-metas"><span data-icon="target"></span>Metas de economia</h3>
+                    <span class="bloco__sub" id="metas-sub"></span>
+                  </header>
+                  <ul class="objetivos__lista" id="metas"></ul>
+                </article>
+                <article class="card bloco" aria-labelledby="titulo-limites">
+                  <header class="bloco__topo">
+                    <h3 class="bloco__titulo" id="titulo-limites"><span data-icon="scale"></span>Limites de gasto</h3>
+                    <span class="bloco__sub" id="limites-sub"></span>
+                  </header>
+                  <ul class="objetivos__lista" id="limites"></ul>
+                  <p class="bloco__dica" id="limites-dica" hidden><span class="limite__marca-legenda" aria-hidden="true"></span>A marca na barra é quanto caberia gastar até hoje para fechar o mês no limite.</p>
+                </article>
+              </div>
             </section>
 
             <section class="blocos">
@@ -116,9 +161,15 @@
               </article>
             </section>
 
-            <section class="painel__graficos" aria-label="Gráficos do mês">
-              <div class="painel__grafico" id="grafico-dia"></div>
+            <section class="blocos">
               <div class="painel__grafico" id="grafico-mes"></div>
+              <article class="card bloco" aria-labelledby="titulo-recentes">
+                <header class="bloco__topo">
+                  <h3 class="bloco__titulo" id="titulo-recentes">Movimentações recentes</h3>
+                  <span class="bloco__sub" id="recentes-sub"></span>
+                </header>
+                <ul class="recentes" id="recentes"></ul>
+              </article>
             </section>
           </div>
         </div>
@@ -126,7 +177,7 @@
     </div>
   </div>
 
-  <script src="assets/js/ui.js?v=5"></script>
+  <script src="assets/js/ui.js?v=6"></script>
   <script src="assets/js/graficos.js"></script>
   <script src="assets/js/painel.js"></script>
 </body>

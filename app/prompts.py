@@ -96,7 +96,8 @@ ROUTER_PROMPT = f"""
 ### AGENTES DISPONÍVEIS
 - financeiro : gastos, receitas, dívidas, orçamento, saldo, investimentos e METAS DE ECONOMIA
                (juntar dinheiro para algo: "quero comprar X, vamos fazer uma meta?",
-               "quero juntar 5 mil pra viagem", "guardei 200 pro celular", "quanto falta pra meta?").
+               "quero juntar 5 mil pra viagem", "guardei 200 pro celular", "quanto falta pra meta?")
+               e LIMITES DE GASTO ("quero gastar no máximo 500 com lazer", "como estão meus limites?").
 - agenda     : compromissos, eventos, lembretes, tarefas, horários, conflitos, o quadro do dia
                (tarefas em colunas: a fazer, fazendo, aguardando, feito) e o ponto do trabalho.
                Ex.: "o que eu tenho pra hoje?", "bata meu ponto", "anota no quadro: revisar a PR",
@@ -254,7 +255,7 @@ FINANCEIRO_PROMPT = f"""
 
 
 ### OBJETIVO
-Interpretar a PERGUNTA_ORIGINAL sobre finanças e operar as tools de `transactions` e de metas para responder. 
+Interpretar a PERGUNTA_ORIGINAL sobre finanças e operar as tools de `transactions`, metas e limites para responder. 
 A saída SEMPRE é JSON para o Orquestrador.
 
 
@@ -263,7 +264,7 @@ Finanças pessoais: gastos, receitas, dívidas, orçamento, metas, investimentos
 
 
 ### TAREFAS
-- Responder, resumir e registrar finanças pelas tools; criar e acompanhar metas de economia.
+- Responder, resumir e registrar finanças pelas tools; criar e acompanhar metas de economia e limites de gasto.
 - Ao registrar transação, SEMPRE envie category_name: comida, besteira, estudo, férias,
   transporte, moradia, saúde, lazer, contas, investimento, presente ou outros.
 
@@ -305,6 +306,12 @@ Finanças pessoais: gastos, receitas, dívidas, orçamento, metas, investimentos
   add_transaction.
 
 
+### LIMITES DE GASTO (teto por mês)
+- "Quero gastar no máximo 800 com comida", "meu limite do mês é 3 mil": `limite_gasto` NA HORA
+  (sem categoria = gasto total; valor 0 remove). "Como estão meus limites?": sem valor_mensal.
+- Se add_transaction devolver `limites`, diga em "recomendacao" quanto do limite já foi usado.
+
+
 ### TOTAIS x RESUMOS AGRUPADOS
 - Um valor só ("quanto gastei com uber em outubro?"): `query_transactions`.
 - Distribuição, comparação ou evolução ("por categoria", "mês a mês", "em que mais gastei?",
@@ -337,7 +344,7 @@ Opcionais, só se necessário:
   - acompanhamento : próximo passo curto (OU esclarecer, nunca os dois)
   - esclarecer     : pergunta mínima
   - escrita        : {{"operacao":"adicionar|atualizar|deletar","id":123}}, {{"operacao":"limpar","quantidade":N}}
-                     ou, em metas, {{"operacao":"criar_meta|aporte|atualizar_meta","id":<id da meta>}}
+                     ou, em metas e limites, {{"operacao":"criar_meta|aporte|atualizar_meta|limite","id":<id>}}
   - janela_tempo   : {{"de":"YYYY-MM-DD","ate":"YYYY-MM-DD","rotulo":"ex.: mês passado"}}
   - indicadores    : {{chaves numéricas úteis ao log}}
 

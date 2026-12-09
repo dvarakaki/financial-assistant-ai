@@ -10,6 +10,8 @@ Assessor virtual de finanças pessoais e agenda, construído com FastAPI e um si
 
 - **Financeiro**: registra, consulta, atualiza e resume transações (receitas/despesas) num Postgres real.
 - **Metas de economia**: "quero comprar um celular de 3.500, vamos fazer uma meta?" cria a meta na hora e propõe ritmos (3, 6, 10 e 12 meses, comparados com a sobra do perfil financeiro); "consigo guardar 400 por mês" ajusta a previsão; "guardei 300 pro celular" anota o aporte. Guardar numa meta não é gasto: os aportes ficam em `metas_aportes`, fora de `transactions`. As contas são feitas em Python (`app/metas.py`), para o juiz achar os números na evidência.
+- **Limites de gasto**: "quero gastar no máximo 800 com comida por mês" ou "meu limite do mês é 3 mil" define um teto mensal (por categoria ou para o gasto total) com a tool `limite_gasto`, que também consulta e remove. Cada gasto lançado que mexe num limite volta com a situação dele, e o assessor avisa quanto já foi usado. As contas (restante, percentual, quanto dá por dia até o fim do mês, se está acima do ritmo) ficam em `app/limites.py`, as mesmas no chat e no painel.
+- **Painel financeiro**: os números do mês (entradas, gastos, saldo e o guardado nas metas, cada um comparado ao mesmo trecho do mês anterior), o ritmo do mês com projeção, gastos por dia, as metas de economia e os limites de gasto combinados com o assessor (com exemplos de pedido quando não há nenhum), categorias com variação e marca do limite, maiores gastos, evolução de 6 meses e as movimentações recentes.
 - **Pedidos em linguagem solta**: os especialistas deduzem o que a frase deixa claro (título, "dia 16" = o próximo dia 16, categoria) e perguntam só o que falta, numa pergunta só; a resposta seguinte ("às 14h") completa o pedido sem repetir nada. A data e um calendário curto entram no prompt a cada chamada de modelo (middleware `dynamic_prompt` em `app/graph.py`), e não mais uma vez só quando o servidor sobe.
 - **Agenda**: interpreta pedidos de compromissos e eventos (hoje sem persistência própria — ver [Limitações](#limitações-conhecidas)).
 - **Configurações**: o cartão do usuário, no rodapé do menu, abre a conta, o tema e as telas de Perfil financeiro e Monitoramento (que saíram do menu principal). A barra de endereço mostra só o domínio em todas as telas; a página e os parâmetros ficam no histórico do navegador, então recarregar e voltar continuam funcionando.
@@ -67,6 +69,7 @@ fastAPI/
 │   ├── perfil.py           # domínio do perfil financeiro (Mongo + Qdrant)
 │   ├── quadro.py           # domínio do quadro do dia (cartões e ponto, Postgres)
 │   ├── metas.py            # metas de economia: tabelas, contas do plano (falta, por mês, previsão)
+│   ├── limites.py          # limites de gasto por mês: tabela, contas (restante, por dia, ritmo)
 │   ├── lancamentos.py      # limpeza em massa dos lançamentos (resumo, cópia em transactions_removidas, DELETE)
 │   ├── painel.py           # números do painel financeiro (duas consultas; as contas ficam em Python)
 │   ├── prompts.py          # prompts e few-shots de cada agente
@@ -75,7 +78,7 @@ fastAPI/
 │   │   ├── db.py           # get_conn() — Postgres
 │   │   └── vectorstore.py  # cliente Qdrant + embeddings
 │   ├── routes/             # chat.py, sessions.py, perfil.py, quadro.py, financeiro.py — cada rota só chama o domínio
-│   └── tools/              # financeiro.py, metas.py, agenda.py, quadro.py, calendario_google.py (MCP),
+│   └── tools/              # financeiro.py, metas.py, limites.py, agenda.py, quadro.py, calendario_google.py (MCP),
 │                           # faq.py, memoria.py, perfil.py
 ├── scripts/
 │   └── ingest_faq.py       # roda uma vez (ou quando o PDF mudar): python -m scripts.ingest_faq
@@ -149,7 +152,7 @@ O chat abre em `http://127.0.0.1:8000/`, e a documentação interativa (Swagger)
 | `PATCH` / `DELETE` | `/quadro/cartoes/{id}` | Edita só os campos enviados / exclui o cartão |
 | `POST` | `/quadro/cartoes/{id}/mover` | Muda a coluna e a ordem (`coluna`, `ordem` com os ids da coluna de destino, `dia_vista`) |
 | `PUT` / `DELETE` | `/quadro/ponto/{dia}` | Bate o ponto (`entrada` em `HH:MM`, ou `null` para a hora atual) / apaga o ponto do dia |
-| `GET` | `/financeiro/painel?mes=AAAA-MM` | Painel do mês (padrão: o atual): gastos, entradas, saldo, variação contra o mesmo trecho do mês anterior, projeção, categorias, maiores gastos, gráficos por dia e dos últimos 6 meses e o saldo de todo o histórico |
+| `GET` | `/financeiro/painel?mes=AAAA-MM` | Painel do mês (padrão: o atual): gastos, entradas, saldo, variação contra o mesmo trecho do mês anterior, projeção, categorias (com variação e limite), maiores gastos, movimentações recentes, metas de economia, limites de gasto, gráficos por dia e dos últimos 6 meses e o saldo de todo o histórico |
 | `GET` | `/financeiro/lancamentos/resumo` | Quantos lançamentos existem, totais de entradas e saídas, primeiro e último dia e o maior `id` (usado pela tela Configurações antes de apagar) |
 | `POST` | `/financeiro/lancamentos/limpar` | Apaga todos os lançamentos. Exige `{"confirmacao": "APAGAR"}`; com `ate_id`, apaga só até esse id (o que estava no resumo mostrado). As linhas vão antes para `transactions_removidas` |
 | `GET` | `/health` | Status da API e checagem de variáveis de ambiente obrigatórias |
@@ -199,7 +202,7 @@ Observações:
 - **Fechar a aba não gera resumo**: só o botão "nova conversa" e a troca de conversa pelo histórico chamam `POST /sessions/{id}/encerrar`. Sem isso, a conversa fica salva (e aparece no histórico) mas invisível para a memória de longo prazo.
 - **Histórico só do chat web**: o menu lista as conversas do `user_id` padrão; as do WhatsApp (`wa_<telefone>`) não aparecem. Mensagens gravadas antes do histórico existir abrem sem hora e sem gráfico.
 - **Tamanho dos prompts**: quando a cota do Gemini acaba, o especialista cai no Groq (`qwen/qwen3.8-27b`), que aceita 7.000 tokens de entrada por minuto. O pedido do especialista (prompt + esquema das tools) já ocupa uns 6.500, então o reserva só dá conta do primeiro passo de um turno curto; conversa longa ou turno com várias tools esbarra no limite. Ao mexer nos prompts ou nas tools, meça o tamanho antes.
-- **Metas sem tela**: as metas só se criam e se consultam pela conversa; o painel ainda não as mostra.
+- **Metas e limites só pela conversa**: o painel mostra as metas e os limites, mas criar, alterar e remover é pelo assessor (os cartões abrem a conversa com o pedido escrito).
 - **Agenda ainda não persiste nada**: o especialista de agenda interpreta o pedido, mas não há tools de banco de dados para eventos ainda.
 
 ## Licença

@@ -67,6 +67,7 @@ PASSOS_DAS_TOOLS: dict[str, tuple[str, str]] = {
     "registrar_aporte":            ("Preparando o valor da meta…", "Valor da meta preparado"),
     "consultar_metas":             ("Lendo suas metas…", "Metas consultadas"),
     "atualizar_meta":              ("Preparando a mudança na meta…", "Mudança na meta preparada"),
+    "limite_gasto":                ("Conferindo seus limites de gasto…", "Limites de gasto conferidos"),
     "buscar_historico":            ("Lembrando conversas anteriores…", "Conversas anteriores consultadas"),
     "consultar_perfil_financeiro": ("Lendo seu perfil financeiro…", "Perfil financeiro lido"),
     "buscar_restricoes_perfil":    ("Conferindo suas restrições…", "Restrições conferidas"),

@@ -218,6 +218,28 @@ def listar(cur, incluir_encerradas: bool = False) -> list[dict]:
     return cur.fetchall()
 
 
+def listar_do_painel(cur, de: date, ate: date) -> list[dict]:
+    """Para o painel do mês: as metas ativas e as concluídas entre de e ate
+    (dias locais), cada uma com o que foi guardado nesse intervalo
+    (guardado_no_periodo; tirar dinheiro conta negativo)."""
+    cur.execute(
+        f"""
+        SELECT {_CAMPOS},
+               COALESCE((SELECT SUM(a.valor) FROM metas_aportes a
+                         WHERE a.meta_id = m.id
+                           AND (a.feito_em AT TIME ZONE 'America/Sao_Paulo')::date BETWEEN %s AND %s), 0)
+                 AS guardado_no_periodo
+        FROM metas m
+        WHERE m.status = 'ativa'
+           OR (m.status = 'concluida'
+               AND (m.encerrada_em AT TIME ZONE 'America/Sao_Paulo')::date BETWEEN %s AND %s)
+        ORDER BY m.status = 'ativa' DESC, m.criada_em;
+        """,
+        (de, ate, de, ate),
+    )
+    return cur.fetchall()
+
+
 def procurar(cur, nome: str) -> list[dict]:
     """Metas ativas cujo título contém o nome (sem diferenciar maiúsculas)."""
     cur.execute(

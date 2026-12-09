@@ -5,20 +5,20 @@ from zoneinfo import ZoneInfo
 
 from langchain.tools import tool
 from langchain_core.runnables import RunnableConfig
+from psycopg2.extras import RealDictCursor
 from pydantic import BaseModel, Field
 
 # Leitura abre a própria conexão (get_conn). Escrita usa a transação do turno,
 # que só é confirmada depois do juiz — ver TransacaoTurno em app/infra/db.py.
 from app.infra.db import get_conn, transacao_do_turno
+from app.tools.limites import situacao_apos_gasto
 
 
 class AddTransactionArgs(BaseModel):
     amount: float = Field(..., description="Valor da transação (use positivo).")
     source_text: str = Field(..., description="Texto original do usuário.")
     occurred_at: Optional[str] = Field(default=None, description="Timestamp ISO 8601 com o fuso de Brasília (-03:00), nunca Z. Dia sem hora informada (ontem, dia 5...): use 12:00 desse dia, ex.: 2026-09-24T12:00:00-03:00. Se ausente, usa NOW().")
-    type_id: Optional[int] = Field(default=None, description="ID (1=INCOME, 2=EXPENSES, 3=TRANSFER).")
     type_name: Optional[str] = Field(default=None, description="Nome do tipo: INCOME | EXPENSES | TRANSFER.")
-    category_id: Optional[int] = Field(default=None, description="ID da categoria.")
     category_name: Optional[str] = Field(default=None, description="Nome da categoria (comida, lazer, etc).")
     description: Optional[str] = Field(default=None, description="Descrição opcional.")
     payment_method: Optional[str] = Field(default=None, description="Forma de pagamento.")
@@ -123,10 +123,23 @@ def add_transaction(
                 cur.execute(sql, (amount, resolved_type, resolved_cat, description, payment_method, source_text))
 
             new_id, occurred = cur.fetchone()
-        return {"status": "ok", "id": new_id, "occurred_at": str(occurred)}
     except Exception as e:
         print(f"[financeiro] add_transaction falhou: {type(e).__name__}: {e}")
         return {"status": "error", "message": "Não foi possível registrar a transação no momento."}
+
+    resposta = {"status": "ok", "id": new_id, "occurred_at": str(occurred)}
+    # Gasto que mexe num limite (da categoria ou do total): a situação vai
+    # junto, para o assessor avisar quanto do limite já foi. Num SAVEPOINT
+    # separado: se a leitura falhar, o lançamento continua de pé.
+    if resolved_type == 2:
+        try:
+            with transacao_do_turno(config).escrita(cursor_factory=RealDictCursor) as cur:
+                tocados = situacao_apos_gasto(cur, resolved_cat, occurred.astimezone(_FUSO).date())
+            if tocados:
+                resposta["limites"] = tocados
+        except Exception as e:
+            print(f"[financeiro] limites depois do gasto falharam: {type(e).__name__}: {e}")
+    return resposta
 
 @tool("query_transactions", args_schema=QueryTransactionsArgs)
 def query_transactions(
@@ -191,22 +204,11 @@ def daily_balance(date_local: str) -> dict:
 
 
 class UpdateTransactionArgs(BaseModel):
-    id: Optional[int] = Field(
-        default=None,
-        description="ID da transação a atualizar. Se ausente, será feita uma busca por (match_text + date_local)."
-    )
-    match_text: Optional[str] = Field(
-        default=None,
-        description="Texto para localizar transação quando id não for informado (busca em source_text/description)."
-    )
-    date_local: Optional[str] = Field(
-        default=None,
-        description="Data local (YYYY-MM-DD) em America/Sao_Paulo; usado em conjunto com match_text quando id ausente."
-    )
+    id: Optional[int] = Field(default=None, description="ID da transação. Sem id, busca por match_text + date_local.")
+    match_text: Optional[str] = Field(default=None, description="Texto para achar a transação sem id (descrição ou texto original).")
+    date_local: Optional[str] = Field(default=None, description="Dia local (YYYY-MM-DD) da transação, junto com match_text.")
     amount: Optional[float] = Field(default=None, description="Novo valor.")
-    type_id: Optional[int] = Field(default=None, description="Novo type_id (1/2/3).")
-    type_name: Optional[str] = Field(default=None, description="Novo type_name: INCOME | EXPENSES | TRANSFER.")
-    category_id: Optional[int] = Field(default=None, description="Nova categoria (id).")
+    type_name: Optional[str] = Field(default=None, description="Novo tipo: INCOME | EXPENSES | TRANSFER.")
     category_name: Optional[str] = Field(default=None, description="Nova categoria (nome).")
     description: Optional[str] = Field(default=None, description="Nova descrição.")
     payment_method: Optional[str] = Field(default=None, description="Novo meio de pagamento.")
@@ -227,14 +229,8 @@ def update_transaction(
     occurred_at: Optional[str] = None,
     config: RunnableConfig = None,
 ) -> dict:
-    """
-    Atualiza uma transação existente.
-    Estratégias:
-      - Se 'id' for informado: atualiza diretamente por ID.
-      - Caso contrário: localiza a transação mais recente que combine (match_text em source_text/description)
-        E (date_local em America/Sao_Paulo), então atualiza.
-    Retorna: status, rows_affected, id, e o registro atualizado.
-    """
+    """Atualiza uma transação pelo id ou, sem id, a mais recente que combine
+    com match_text e date_local. Devolve o registro atualizado."""
     if not any([amount, type_id, type_name, category_id, category_name, description, payment_method, occurred_at]):
         return {"status": "error", "message": "Nada para atualizar: forneça pelo menos um campo (amount, type, category, description, payment_method, occurred_at)."}
 
@@ -267,7 +263,7 @@ def update_transaction(
             resolved_type_id = _resolve_type_transaction(cur, type_id, type_name) if (type_id or type_name) else None
             resolved_category_id = category_id
             if category_name and not category_id:
-                resolved_category_id = _resolve_type_category(cur, category_name)
+                resolved_category_id = _resolve_type_category(cur, None, category_name)
 
             # Montar SET dinâmico
             sets = []
