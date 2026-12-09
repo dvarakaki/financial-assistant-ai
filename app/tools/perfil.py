@@ -23,16 +23,9 @@ def _user_id(config: RunnableConfig) -> str | None:
 # Tool para consultar o perfil financeiro estruturado do usuário.
 @tool
 def consultar_perfil_financeiro(config: RunnableConfig) -> str:
-    """Consulta o cadastro financeiro estruturado do usuário: renda mensal,
-    gasto fixo mensal, horizonte de investimento (em meses) e perfil de
-    investidor (conservador, moderado ou arrojado).
-
-    Use ANTES de qualquer recomendação que dependa de quanto o usuário ganha,
-    gasta, em quanto tempo pretende usar o dinheiro ou seu apetite a risco —
-    por exemplo "quanto faz sentido guardar por mês?" ou "posso investir tudo
-    isso?". Se a tool disser que não há cadastro, NÃO invente números: oriente
-    o usuário a preencher a tela de perfil.
-    """
+    """Cadastro financeiro do usuário: renda mensal, gasto fixo mensal,
+    horizonte de investimento (meses) e perfil de investidor. Sem cadastro,
+    não invente números."""
     user_id = _user_id(config)
     if not user_id:
         return "Não foi possível identificar o usuário para consultar o perfil."
@@ -51,18 +44,11 @@ def consultar_perfil_financeiro(config: RunnableConfig) -> str:
 # Tool para buscar restrições do perfil financeiro do usuário com base em uma busca semântica.
 @tool
 def buscar_restricoes_perfil(busca: str, config: RunnableConfig) -> str:
-    """Busca, entre as restrições que o usuário cadastrou na tela de perfil,
-    as que forem relevantes ao assunto informado (busca semântica: encontra
-    a restrição mesmo que ela não use as mesmas palavras da pergunta).
-
-    Use quando o conselho financeiro puder esbarrar em alguma restrição do
-    usuário — por exemplo antes de sugerir deixar dinheiro investido e
-    travado por um tempo, verifique se não há uma restrição sobre precisar
-    desse dinheiro antes.
+    """Busca semântica nas restrições que o usuário cadastrou no perfil
+    (ex.: vai precisar do dinheiro antes de uma data).
 
     Args:
-        busca: o assunto a procurar entre as restrições (ex.: "carro", "prazo
-            para resgatar", "tolerância a risco").
+        busca: assunto ("carro", "prazo para resgatar", "risco").
     """
     user_id = _user_id(config)
     if not user_id:

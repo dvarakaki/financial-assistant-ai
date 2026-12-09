@@ -1,3 +1,4 @@
+from datetime import date
 from typing import Optional, List
 
 from langchain.tools import tool
@@ -8,6 +9,9 @@ from pydantic import BaseModel, Field
 # local, idêntica à de financeiro.py). A escrita usa a transação do turno, que
 # só é confirmada depois do juiz — ver TransacaoTurno em app/infra/db.py.
 from app.infra.db import get_conn, transacao_do_turno
+
+_DIAS_DA_SEMANA = ["segunda-feira", "terça-feira", "quarta-feira", "quinta-feira",
+                   "sexta-feira", "sábado", "domingo"]
 
 
 class AddEventArgs(BaseModel):
@@ -159,7 +163,15 @@ def query_events(
                 "recorded_at": str(r[7]),
             })
 
-        return {"status": "ok", "count": len(results), "results": results}
+        resposta = {"status": "ok", "count": len(results), "results": results}
+        if date_local:
+            # O dia da semana sai daqui, e não da conta do modelo: ele erra
+            # "16/12 é terça?" com frequência, e o juiz só aceita o que está
+            # na evidência do turno.
+            dia = date.fromisoformat(date_local[:10])
+            resposta = {"status": "ok", "dia": dia.isoformat(),
+                        "dia_da_semana": _DIAS_DA_SEMANA[dia.weekday()], **resposta}
+        return resposta
     except Exception as e:
         return {"status": "error", "message": str(e)}
     finally:

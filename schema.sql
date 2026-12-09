@@ -108,3 +108,31 @@ CREATE TABLE IF NOT EXISTS quadro_ponto (
   entrada       TIME NOT NULL,
   registrado_em TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+-- Metas de economia (app/metas.py cria estas tabelas na primeira chamada).
+-- Guardar dinheiro numa meta não é gasto: os aportes não entram em
+-- transactions. Aporte negativo = dinheiro tirado da meta.
+CREATE TABLE IF NOT EXISTS metas (
+  id            BIGSERIAL PRIMARY KEY,
+  titulo        TEXT NOT NULL,
+  valor_alvo    NUMERIC(12,2) NOT NULL CHECK (valor_alvo > 0),
+  prazo         DATE,
+  aporte_mensal NUMERIC(12,2) CHECK (aporte_mensal IS NULL OR aporte_mensal > 0),
+  status        TEXT NOT NULL DEFAULT 'ativa'
+                CHECK (status IN ('ativa', 'concluida', 'cancelada')),
+  source_text   TEXT,
+  criada_em     TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  atualizada_em TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  encerrada_em  TIMESTAMPTZ
+);
+CREATE INDEX IF NOT EXISTS idx_metas_status ON metas (status);
+
+CREATE TABLE IF NOT EXISTS metas_aportes (
+  id          BIGSERIAL PRIMARY KEY,
+  meta_id     BIGINT NOT NULL REFERENCES metas(id) ON DELETE CASCADE,
+  valor       NUMERIC(12,2) NOT NULL CHECK (valor <> 0),
+  nota        TEXT,
+  source_text TEXT,
+  feito_em    TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_metas_aportes_meta ON metas_aportes (meta_id, feito_em);
