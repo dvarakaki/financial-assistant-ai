@@ -7,7 +7,10 @@ acumulado e o primeiro dia com lançamento). O resto é conta em Python, em
 montar_painel, que não depende do banco e por isso é testável sem ele.
 
 Transferências e lançamentos zerados (removidos pelo usuário) ficam de fora,
-como em summarize_transactions. Os gráficos saem de app.graficos.montar_grafico,
+como em summarize_transactions. As análises do mês (`analises`: fluxo
+acumulado, dia da semana, origem das entradas, gastos que se repetem,
+tamanho dos gastos e o mês a mês) saem dos mesmos lançamentos, sem consulta
+a mais. Os gráficos saem de app.graficos.montar_grafico,
 o mesmo formato (e a mesma validação) dos gráficos do chat.
 
 Os objetivos que a pessoa combinou com o assessor também aparecem aqui: as
@@ -19,7 +22,9 @@ lá, o painel mostra as listas vazias sem criar nada.
 from __future__ import annotations
 
 import calendar
-from collections import defaultdict
+import re
+import unicodedata
+from collections import Counter, defaultdict
 from dataclasses import dataclass
 from datetime import date, timedelta
 from zoneinfo import ZoneInfo
@@ -36,7 +41,20 @@ MESES_NA_EVOLUCAO = 6
 MAX_CATEGORIAS = 7          # as maiores; o resto vira "Demais categorias"
 MAX_GASTOS = 5
 MAX_RECENTES = 8
+MAX_ORIGENS = 6
+MAX_REPETIDOS = 5
 DEMAIS = "Demais categorias"
+# Faixas do tamanho de cada gasto: (até, rótulo). A última não tem teto.
+FAIXAS_DE_GASTO = (
+    (20.0, "Até R$ 20"),
+    (50.0, "R$ 20 a R$ 50"),
+    (100.0, "R$ 50 a R$ 100"),
+    (300.0, "R$ 100 a R$ 300"),
+    (None, "Acima de R$ 300"),
+)
+_DIAS_DA_SEMANA = ("segunda-feira", "terça-feira", "quarta-feira", "quinta-feira",
+                   "sexta-feira", "sábado", "domingo")
+_DIAS_CURTOS = ("seg", "ter", "qua", "qui", "sex", "sáb", "dom")
 _TIPOS = {1: "entradas", 2: "saidas"}
 _MESES = [
     "janeiro", "fevereiro", "março", "abril", "maio", "junho",
@@ -296,6 +314,230 @@ def _grafico_por_mes(lancamentos: list[Lancamento], de: date, ate: date) -> dict
     })
 
 
+# --- análises do mês -----------------------------------------------------------
+
+def _acumulado(lancamentos: list[Lancamento], tipo: str, inicio: date, dias: int, ate: date) -> list[float | None]:
+    """Soma acumulada de `tipo`, dia a dia desde `inicio`. Depois de `ate`
+    (o resto do mês em curso) o valor é None: o futuro não tem linha."""
+    por_dia: dict[date, float] = defaultdict(float)
+    for l in lancamentos:
+        if l.tipo == tipo:
+            por_dia[l.dia] += l.valor
+    valores, total = [], 0.0
+    for i in range(dias):
+        dia = inicio + timedelta(days=i)
+        if dia > ate:
+            valores.append(None)
+            continue
+        total += por_dia.get(dia, 0.0)
+        valores.append(round(total, 2))
+    return valores
+
+
+def _grafico_fluxo(do_mes: list[Lancamento], do_mes_anterior: list[Lancamento],
+                   mes: date, ate: date) -> dict | None:
+    """Entradas e saídas acumuladas no mês, dia a dia, e as saídas do mês
+    anterior no mesmo dia do mês como referência (tracejada). Quando as
+    saídas cruzam as entradas, o mês passou a gastar mais do que recebeu."""
+    if not do_mes:
+        return None
+    dias = _fim_do_mes(mes).day
+    dias_do_mes = [mes + timedelta(days=i) for i in range(dias)]
+    series = [
+        {"chave": "entradas", "nome": "Entradas", "valores": _acumulado(do_mes, "entradas", mes, dias, ate)},
+        {"chave": "saidas", "nome": "Saídas", "valores": _acumulado(do_mes, "saidas", mes, dias, ate)},
+    ]
+    anterior = _somar_meses(mes, -1)
+    if any(l.tipo == "saidas" for l in do_mes_anterior):
+        dias_antes = _fim_do_mes(anterior).day
+        acumulado = _acumulado(do_mes_anterior, "saidas", anterior, dias_antes, _fim_do_mes(anterior))
+        # Mês anterior mais curto: a linha fica no total dele até o fim deste.
+        acumulado += [acumulado[-1]] * (dias - dias_antes)
+        series.append({"chave": "saidas_anterior", "nome": f"Saídas em {_nome_do_mes(anterior)}",
+                       "valores": acumulado[:dias], "referencia": True})
+    finais = [next((v for v in reversed(s["valores"]) if v is not None), 0.0) for s in series]
+    return {
+        "forma": "linhas",
+        "titulo": "Entradas e saídas acumuladas",
+        "subtitulo": f"{_nome_do_mes(mes)} de {mes.year}, somando dia a dia",
+        "moeda": "BRL",
+        "agrupado_por": "dia",
+        "soma": False,
+        "rotulos": [f"{d.day:02d}/{d.month:02d}" for d in dias_do_mes],
+        "rotulos_longos": [f"{d.day:02d}/{d.month:02d}/{d.year}" for d in dias_do_mes],
+        "series": series,
+        "totais": [{"nome": s["nome"], "valor": f} for s, f in zip(series, finais)],
+    }
+
+
+def _grafico_dia_da_semana(gastos: list[Lancamento], de: date, ate: date) -> dict | None:
+    """Gasto médio em cada dia da semana: o total do dia da semana dividido
+    por quantas vezes ele apareceu no período (um mês tem 4 ou 5 de cada)."""
+    totais = [0.0] * 7
+    for gasto in gastos:
+        totais[gasto.dia.weekday()] += gasto.valor
+    vezes = [0] * 7
+    for i in range((ate - de).days + 1):
+        vezes[(de + timedelta(days=i)).weekday()] += 1
+    medias = [round(t / v, 2) if v else 0.0 for t, v in zip(totais, vezes)]
+    if sum(1 for m in medias if m > 0) < 2:
+        return None
+    return {
+        "forma": "colunas",
+        "titulo": "Gasto médio por dia da semana",
+        "subtitulo": f"Saídas de {_trecho(de, ate)} divididas pelas vezes que cada dia apareceu",
+        "moeda": "BRL",
+        "agrupado_por": "dia_da_semana",
+        "soma": False,
+        "rotulos": list(_DIAS_CURTOS),
+        "rotulos_longos": [f"{nome} ({v}x no período, {_reais_texto(t)} no total)"
+                           for nome, v, t in zip(_DIAS_DA_SEMANA, vezes, totais)],
+        "series": [{"chave": "saidas", "nome": "Saídas", "valores": medias}],
+        "totais": [{"nome": "Saídas", "valor": round(sum(totais), 2)}],
+    }
+
+
+def _reais_texto(valor: float) -> str:
+    texto = f"{valor:,.2f}".replace(",", "_").replace(".", ",").replace("_", ".")
+    return f"R$ {texto}"
+
+
+def _origens(entradas: list[Lancamento]) -> dict:
+    """De onde veio o dinheiro: as maiores entradas do mês, uma a uma."""
+    total = round(sum(e.valor for e in entradas), 2)
+    ordem = sorted(entradas, key=lambda e: (-e.valor, -e.dia.toordinal(), -e.id))
+    itens = [
+        {
+            "id": e.id,
+            "descricao": (e.descricao or "").strip() or _rotulo_da_categoria(e.categoria),
+            "categoria": _rotulo_da_categoria(e.categoria),
+            "valor": e.valor,
+            "dia": e.dia.isoformat(),
+            "parte": round(e.valor / total, 4) if total else 0.0,
+        }
+        for e in ordem[:MAX_ORIGENS]
+    ]
+    resto = ordem[MAX_ORIGENS:]
+    return {
+        "total": total,
+        "quantidade": len(entradas),
+        "itens": itens,
+        "demais": {"quantidade": len(resto), "valor": round(sum(e.valor for e in resto), 2)} if resto else None,
+    }
+
+
+def _chave_do_gasto(gasto: Lancamento) -> str:
+    """Descrição sem acento, caixa, números e pontuação: "Uber" e "uber 2"
+    contam como o mesmo gasto. Sem descrição, vale a categoria."""
+    texto = (gasto.descricao or "").strip() or gasto.categoria
+    texto = unicodedata.normalize("NFKD", texto.lower())
+    texto = "".join(c for c in texto if not unicodedata.combining(c))
+    texto = re.sub(r"[^a-z ]+", " ", texto)
+    return re.sub(r"\s+", " ", texto).strip()
+
+
+def _repetidos(gastos: list[Lancamento]) -> list[dict]:
+    """Gastos com a mesma descrição duas ou mais vezes no mês, do maior total
+    para o menor: os pequenos hábitos que somam (Uber, lanche, delivery)."""
+    grupos: dict[str, list[Lancamento]] = defaultdict(list)
+    for gasto in gastos:
+        chave = _chave_do_gasto(gasto)
+        if chave:
+            grupos[chave].append(gasto)
+    linhas = []
+    for itens in grupos.values():
+        if len(itens) < 2:
+            continue
+        total = round(sum(i.valor for i in itens), 2)
+        nomes = Counter((i.descricao or "").strip() or _rotulo_da_categoria(i.categoria) for i in itens)
+        categorias = Counter(_rotulo_da_categoria(i.categoria) for i in itens)
+        linhas.append({
+            "nome": nomes.most_common(1)[0][0],
+            "categoria": categorias.most_common(1)[0][0],
+            "vezes": len(itens),
+            "total": total,
+            "media": round(total / len(itens), 2),
+            "ultimo": max(i.dia for i in itens).isoformat(),
+        })
+    linhas.sort(key=lambda l: (-l["total"], -l["vezes"], l["nome"]))
+    return linhas[:MAX_REPETIDOS]
+
+
+def _faixas(gastos: list[Lancamento]) -> list[dict]:
+    """Quantos gastos e quanto dinheiro em cada faixa de valor."""
+    total = sum(g.valor for g in gastos)
+    linhas, piso = [], 0.0
+    for teto, rotulo in FAIXAS_DE_GASTO:
+        dentro = [g for g in gastos if g.valor > piso and (teto is None or g.valor <= teto)]
+        valor = round(sum(g.valor for g in dentro), 2)
+        linhas.append({
+            "rotulo": rotulo,
+            "de": piso,
+            "ate": teto,
+            "quantidade": len(dentro),
+            "valor": valor,
+            "parte": round(valor / total, 4) if total else 0.0,
+        })
+        piso = teto if teto is not None else piso
+    return linhas
+
+
+def _mes_a_mes(lancamentos: list[Lancamento], de: date, mes: date, ate: date, atual: bool) -> dict:
+    """Entradas, saídas, o que sobrou e quanto das entradas ficou, mês a mês,
+    do mais recente para o mais antigo, com a média dos meses fechados."""
+    meses, cursor = [], mes
+    while cursor >= de:
+        meses.append(cursor)
+        cursor = _somar_meses(cursor, -1)
+    linhas = []
+    for primeiro in meses:
+        fim = min(_fim_do_mes(primeiro), ate)
+        do_mes = [l for l in lancamentos if primeiro <= l.dia <= fim]
+        entradas, saidas = _soma(do_mes, "entradas"), _soma(do_mes, "saidas")
+        sobrou = round(entradas - saidas, 2)
+        linhas.append({
+            "mes": f"{primeiro.year:04d}-{primeiro.month:02d}",
+            "rotulo": f"{_nome_do_mes(primeiro)} de {primeiro.year}",
+            "parcial": atual and primeiro == mes,
+            "entradas": entradas,
+            "saidas": saidas,
+            "sobrou": sobrou,
+            "taxa": round(sobrou / entradas, 4) if entradas > 0 else None,
+            "lancamentos": len(do_mes),
+        })
+    fechados = [l for l in linhas if not l["parcial"] and l["lancamentos"]]
+    media = None
+    if len(fechados) >= 2:
+        n = len(fechados)
+        entradas = round(sum(l["entradas"] for l in fechados) / n, 2)
+        saidas = round(sum(l["saidas"] for l in fechados) / n, 2)
+        media = {
+            "meses": n,
+            "entradas": entradas,
+            "saidas": saidas,
+            "sobrou": round(entradas - saidas, 2),
+            "taxa": round((entradas - saidas) / entradas, 4) if entradas > 0 else None,
+        }
+    return {"linhas": linhas, "media": media}
+
+
+def montar_analises(lancamentos: list[Lancamento], mes: date, de: date, ate: date,
+                    evolucao_de: date, atual: bool) -> dict:
+    """O bloco "Análises do mês" do painel."""
+    do_mes = [l for l in lancamentos if de <= l.dia <= ate]
+    gastos = [l for l in do_mes if l.tipo == "saidas"]
+    anterior = _somar_meses(mes, -1)
+    do_anterior = [l for l in lancamentos if anterior <= l.dia <= _fim_do_mes(anterior)]
+    return {
+        "fluxo": _grafico_fluxo(do_mes, do_anterior, mes, ate),
+        "dia_da_semana": _grafico_dia_da_semana(gastos, de, ate),
+        "origens": _origens([l for l in do_mes if l.tipo == "entradas"]),
+        "repetidos": _repetidos(gastos),
+        "faixas": _faixas(gastos),
+        "mes_a_mes": _mes_a_mes(lancamentos, evolucao_de, mes, ate, atual),
+    }
+
+
 def montar_painel(lancamentos: list[Lancamento], historico: Historico, mes: date, hoje: date,
                   objetivos: Objetivos | None = None) -> dict:
     """Os números do painel para o mês `mes` (primeiro dia), vistos em `hoje`."""
@@ -387,6 +629,7 @@ def montar_painel(lancamentos: list[Lancamento], historico: Historico, mes: date
             "por_dia": _grafico_por_dia(gastos, de, ate),
             "por_mes": _grafico_por_mes(lancamentos, evolucao_de, ate),
         },
+        "analises": montar_analises(lancamentos, mes, de, ate, evolucao_de, atual),
         "historico": {
             "saldo": round(historico.entradas - historico.saidas, 2),
             "primeiro_dia": historico.primeiro_dia.isoformat() if historico.primeiro_dia else None,

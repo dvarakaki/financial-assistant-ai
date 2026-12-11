@@ -1,0 +1,105 @@
+/* Extrato (assets/js/extrato.js). Reaproveita do painel.css os cartões de
+   totais (.kpi), o .bloco e as linhas de movimentação (.recente). */
+
+.extrato {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.extrato [hidden] { display: none !important; }
+.extrato.is-carregando .dias,
+.extrato.is-carregando .extrato__totais { opacity: 0.55; transition: opacity var(--dur-fast) var(--ease); }
+
+/* ---- filtros: uma linha só no desktop ---- */
+.filtros { display: flex; flex-direction: column; gap: 10px; padding: 14px 16px 12px; }
+.filtros__grade {
+  display: grid;
+  grid-template-columns: minmax(150px, 1fr) repeat(2, minmax(130px, 0.8fr)) minmax(220px, 1.1fr) minmax(150px, 1fr) minmax(200px, 1.4fr);
+  align-items: end;
+  gap: 12px;
+}
+/* sem as datas, as outras colunas ocupam o espaço */
+.filtros__grade:has(#campo-de[hidden]) {
+  grid-template-columns: minmax(150px, 1fr) minmax(220px, 1.1fr) minmax(150px, 1fr) minmax(200px, 1.6fr);
+}
+.filtros .label { font-size: var(--fs-xs); font-weight: 500; color: var(--text-2); }
+.filtros .input { height: 38px; font-size: var(--fs-sm); padding: 0 12px; border-radius: var(--r-sm); }
+.filtros select.input { padding-right: 32px; cursor: pointer; }
+.filtros .input-group--lead .input { padding-left: 36px; }
+.filtros .input-group__lead { left: 12px; --icon: 16px; }
+.filtros .segmented { height: 38px; padding: 2px; border-radius: var(--r-sm); }
+.filtros .segmented::before { top: 2px; bottom: 2px; left: 2px; width: calc((100% - 8px) / 3); border-radius: 6px; }
+.filtros .segmented button { height: 32px; border-radius: 6px; }
+.filtros__rodape { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 28px; }
+.filtros__resumo { font-size: var(--fs-xs); color: var(--text-3); }
+
+/* ---- lista, agrupada por dia ---- */
+.lista { padding-bottom: 12px; }
+.dias { display: flex; flex-direction: column; gap: 6px; }
+.dia + .dia { margin-top: 6px; }
+.dia__topo {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin: 0 -18px;
+  padding: 8px 18px;
+  background: var(--surface-2);
+  border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+}
+.dia__titulo { font-size: var(--fs-sm); font-weight: 600; color: var(--text); }
+.dia__lado { display: flex; align-items: baseline; gap: 14px; font-size: var(--fs-xs); color: var(--text-3); font-variant-numeric: tabular-nums; }
+.dia__liquido { font-weight: 600; color: var(--text-2); }
+.dia__liquido.is-positivo { color: var(--ok); }
+.dia__liquido.is-negativo { color: var(--text); }
+.dia__saldo strong { color: var(--text); font-weight: 600; }
+
+.movs { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.mov.recente { grid-template-columns: 34px minmax(0, 1fr) auto 32px; }
+.mov.recente:first-child { padding-top: 9px; }
+.recente__valor { font-variant-numeric: tabular-nums; }
+.mov__corrigir { width: 32px; height: 32px; --icon: 15px; color: var(--text-3); opacity: 0.7; transition: opacity var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease); }
+.mov:hover .mov__corrigir,
+.mov__corrigir:focus-visible { opacity: 1; color: var(--text); }
+
+.lista__rodape { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 12px; }
+.lista__mostrando { font-size: var(--fs-xs); color: var(--text-3); }
+
+.extrato__vazio { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; padding: 18px 0 8px; font-size: var(--fs-sm); color: var(--text-2); line-height: 1.5; }
+.extrato__dica a { color: var(--brand-text); font-weight: 500; }
+
+/* ---- telas menores ---- */
+@media (max-width: 1180px) {
+  .filtros__grade,
+  .filtros__grade:has(#campo-de[hidden]) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .filtros__busca { grid-column: 1 / -1; }
+}
+@media (max-width: 640px) {
+  .extrato { gap: 12px; }
+  .filtros { padding: 12px; gap: 6px; }
+  /* período e categoria lado a lado; tipo e busca na largura toda */
+  .filtros__grade,
+  .filtros__grade:has(#campo-de[hidden]) { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .filtros__periodo { grid-column: 1; grid-row: 1; }
+  .filtros__categoria { grid-column: 2; grid-row: 1; }
+  .filtros__tipo,
+  .filtros__busca { grid-column: 1 / -1; }
+  .filtros .field { gap: 4px; }
+  .filtros__rodape { min-height: 0; }
+  .filtros__rodape:has(#limpar[hidden]) { display: none; }
+  /* os quatro totais em 2 × 2, mais baixos, para a lista aparecer logo */
+  .extrato__totais.kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .extrato__totais .kpi { padding: 12px; gap: 6px; }
+  .extrato__totais .kpi__icone { width: 24px; height: 24px; border-radius: 7px; --icon: 14px; }
+  .extrato__totais .kpi__rotulo { font-size: var(--fs-xs); }
+  .extrato__totais .kpi__valor { font-size: var(--fs-lg); }
+  .dia__topo { margin: 0 -14px; padding: 8px 14px; }
+  .dia__saldo { display: none; }
+  .mov.recente { grid-template-columns: 34px minmax(0, 1fr) auto 28px; gap: 10px; }
+  .mov__corrigir { opacity: 1; }
+}

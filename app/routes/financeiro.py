@@ -2,7 +2,8 @@
 Rotas dos lançamentos financeiros fora do chat.
 
 O dia a dia (registrar, consultar, resumir) continua pelo chat. Aqui ficam
-o painel do mês (app.painel, só leitura) e o que a pessoa faz de vez em
+o painel do mês (app.painel, só leitura), o extrato completo com filtros e
+CSV (app.extrato, só leitura) e o que a pessoa faz de vez em
 quando e quer fazer com calma, vendo os números: apagar os lançamentos para
 recomeçar do zero (app.lancamentos, que guarda uma cópia do que sai em
 transactions_removidas).
@@ -10,11 +11,13 @@ transactions_removidas).
 
 import logging
 from datetime import date, datetime
+from typing import Literal
 
 from fastapi import APIRouter, HTTPException, Query
+from fastapi.responses import Response
 from psycopg2 import Error as ErroPostgres
 
-from app import lancamentos, painel
+from app import extrato, lancamentos, painel
 from app.schemas import LimparLancamentosRequest
 
 log = logging.getLogger(__name__)
@@ -38,6 +41,53 @@ def ler_painel(
     except (ErroPostgres, RuntimeError) as erro:
         log.exception("Financeiro: falha ao montar o painel: %s", erro)
         raise HTTPException(status_code=503, detail=_SEM_BANCO)
+
+
+def _filtros_do_extrato(de, ate, tipo, categoria, busca) -> extrato.Filtros:
+    if de and ate and de > ate:
+        de, ate = ate, de
+    return extrato.Filtros(de=de, ate=ate, tipo=tipo, categoria=categoria or None, busca=busca or None)
+
+
+@router.get("/extrato")
+def ler_extrato(
+    de: date | None = Query(default=None, description="Primeiro dia (AAAA-MM-DD)."),
+    ate: date | None = Query(default=None, description="Último dia (AAAA-MM-DD)."),
+    tipo: Literal["entradas", "saidas"] | None = Query(default=None),
+    categoria: str | None = Query(default=None, max_length=64),
+    busca: str | None = Query(default=None, max_length=80),
+    pagina: int = Query(default=1, ge=1, le=10_000),
+) -> dict:
+    """Todos os lançamentos do filtro, 50 por página, com os totais do filtro
+    inteiro e o saldo ao fim de cada dia."""
+    try:
+        return extrato.ler_extrato(_filtros_do_extrato(de, ate, tipo, categoria, busca), pagina)
+    except (ErroPostgres, RuntimeError) as erro:
+        log.exception("Financeiro: falha ao ler o extrato: %s", erro)
+        raise HTTPException(status_code=503, detail=_SEM_BANCO)
+
+
+@router.get("/extrato.csv")
+def baixar_extrato(
+    de: date | None = Query(default=None),
+    ate: date | None = Query(default=None),
+    tipo: Literal["entradas", "saidas"] | None = Query(default=None),
+    categoria: str | None = Query(default=None, max_length=64),
+    busca: str | None = Query(default=None, max_length=80),
+) -> Response:
+    """O mesmo filtro do extrato, em CSV para planilha."""
+    filtros = _filtros_do_extrato(de, ate, tipo, categoria, busca)
+    try:
+        corpo = extrato.gerar_csv(filtros)
+    except (ErroPostgres, RuntimeError) as erro:
+        log.exception("Financeiro: falha ao gerar o CSV do extrato: %s", erro)
+        raise HTTPException(status_code=503, detail=_SEM_BANCO)
+    periodo = "-a-".join(d.isoformat() for d in (filtros.de, filtros.ate) if d) or "completo"
+    return Response(
+        content=corpo,
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="extrato-{periodo}.csv"'},
+    )
 
 
 @router.get("/lancamentos/resumo")

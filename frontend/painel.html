@@ -14,7 +14,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="assets/css/base.css?v=3" />
+  <link rel="stylesheet" href="assets/css/base.css?v=4" />
   <link rel="stylesheet" href="assets/css/graficos.css" />
   <link rel="stylesheet" href="assets/css/painel.css" />
 </head>
@@ -161,6 +161,52 @@
               </article>
             </section>
 
+            <!-- Análises do mês: como o dinheiro se moveu, de onde veio, os hábitos que se repetem e o mês a mês. -->
+            <section class="analises" aria-labelledby="titulo-analises">
+              <header class="secao__topo">
+                <div>
+                  <h2 class="secao__titulo" id="titulo-analises">Análises do mês</h2>
+                  <p class="secao__sub" id="analises-sub">Como o dinheiro entrou e saiu, os gastos que se repetem e a comparação com os meses anteriores.</p>
+                </div>
+              </header>
+              <div class="painel__grafico" id="grafico-fluxo"></div>
+              <div class="blocos">
+                <article class="card bloco" aria-labelledby="titulo-origens">
+                  <header class="bloco__topo">
+                    <h3 class="bloco__titulo" id="titulo-origens"><span data-icon="arrow-down-left"></span>De onde veio o dinheiro</h3>
+                    <span class="bloco__sub" id="origens-sub"></span>
+                  </header>
+                  <ol class="gastos" id="origens"></ol>
+                  <p class="bloco__dica" id="origens-demais" hidden></p>
+                </article>
+                <article class="card bloco" aria-labelledby="titulo-repetidos">
+                  <header class="bloco__topo">
+                    <h3 class="bloco__titulo" id="titulo-repetidos"><span data-icon="history"></span>Gastos que se repetem</h3>
+                    <span class="bloco__sub" id="repetidos-sub"></span>
+                  </header>
+                  <ol class="gastos" id="repetidos"></ol>
+                  <p class="bloco__dica" id="repetidos-dica" hidden>Toque num gasto para ver cada vez que ele aconteceu no extrato.</p>
+                </article>
+              </div>
+              <div class="blocos">
+                <div class="painel__grafico" id="grafico-semana"></div>
+                <article class="card bloco" aria-labelledby="titulo-faixas">
+                  <header class="bloco__topo">
+                    <h3 class="bloco__titulo" id="titulo-faixas"><span data-icon="scale"></span>Tamanho dos gastos</h3>
+                    <span class="bloco__sub" id="faixas-sub"></span>
+                  </header>
+                  <p class="faixas__resumo" id="faixas-resumo" hidden></p>
+                  <ol class="faixas" id="faixas"></ol>
+                </article>
+              </div>
+              <article class="card bloco" aria-labelledby="titulo-meses">
+                <header class="bloco__topo">
+                  <h3 class="bloco__titulo" id="titulo-meses"><span data-icon="table"></span>Mês a mês</h3>
+                  <span class="bloco__sub" id="meses-sub"></span>
+                </header>
+                <div class="meses" id="meses"></div>
+              </article>
+            </section>
             <section class="blocos">
               <div class="painel__grafico" id="grafico-mes"></div>
               <article class="card bloco" aria-labelledby="titulo-recentes">
@@ -169,6 +215,9 @@
                   <span class="bloco__sub" id="recentes-sub"></span>
                 </header>
                 <ul class="recentes" id="recentes"></ul>
+                <a class="btn btn--secondary btn--sm bloco__rodape" id="ver-extrato" href="extrato.html">
+                  <span data-icon="receipt"></span><span>Ver extrato completo</span>
+                </a>
               </article>
             </section>
           </div>
@@ -177,7 +226,7 @@
     </div>
   </div>
 
-  <script src="assets/js/ui.js?v=7"></script>
+  <script src="assets/js/ui.js?v=8"></script>
   <script src="assets/js/graficos.js"></script>
   <script src="assets/js/painel.js"></script>
 </body>
