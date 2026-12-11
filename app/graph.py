@@ -4,6 +4,16 @@ from langchain.agents import create_agent
 from langchain.agents.middleware import ModelRequest, dynamic_prompt
 from langchain_core.messages import BaseMessage
 from app.ao_vivo import AoVivo
+from app.escritas import (
+    AVISO_SEM_ESCRITA,
+    RESPOSTA_SEM_ESCRITA,
+    afirma_escrita,
+    afirmacao_sem_escrita,
+    eh_leitura,
+    escritas_confirmadas,
+    registros_do_turno,
+    rota_forcada,
+)
 from app.graficos import grafico_do_turno
 from app.guardrail import anonimizar_entrada, guardrail_entrada, guardrail_saida
 from app.infra.db import TransacaoTurno
@@ -99,8 +109,18 @@ def _texto(resposta) -> str:
 
 
 def _mensagens(historico: list[dict], pergunta: str) -> list[dict]:
-    """O que cada agente recebe: as últimas trocas desta conversa e a pergunta."""
-    return [*historico, {"role": "user", "content": pergunta}]
+    """O que cada agente recebe: as últimas trocas desta conversa e a pergunta.
+    Só role e content: a "rota" que o histórico traz não é campo de mensagem."""
+    anteriores = [{"role": m["role"], "content": m["content"]} for m in historico]
+    return [*anteriores, {"role": "user", "content": pergunta}]
+
+
+def _ultima_resposta(historico: list[dict]) -> tuple[str | None, str]:
+    """Rota e texto da última resposta do assessor nesta conversa."""
+    for mensagem in reversed(historico):
+        if mensagem["role"] == "assistant":
+            return mensagem.get("rota"), mensagem["content"]
+    return None, ""
 
 
 def _pergunta_para_o_juiz(historico: list[dict], pergunta: str) -> str:
@@ -136,36 +156,65 @@ def _identificar_rota(
     return "direta", resposta, mensagens
 
 
+_ESPECIALISTAS = {"financeiro": financeiro_agent, "agenda": agenda_agent}
+
+
+def _rodar_especialista(
+    rota: str, pergunta: str, config: dict, historico: list[dict], ao_vivo: AoVivo
+) -> tuple[str, list]:
+    """Roda o especialista. Se ele disser que gravou sem que nenhuma tool de
+    escrita tenha gravado (app/escritas.py), ele recebe um aviso e roda de
+    novo, uma vez, com o que já fez neste turno à vista."""
+    agente = _ESPECIALISTAS[rota]
+    with no_atual(rota), ao_vivo.etapa(rota):
+        resultado = ao_vivo.rodar(
+            agente, {"messages": _mensagens(historico, pergunta)}, config
+        )
+        mensagens = resultado["messages"]
+        resposta = _texto(mensagens[-1])
+        if afirmacao_sem_escrita(resposta, mensagens):
+            print(f"[escritas] {rota}: disse que gravou sem tool de escrita; pedindo de novo")
+            resultado = ao_vivo.rodar(
+                agente,
+                {"messages": [*mensagens, {"role": "user", "content": AVISO_SEM_ESCRITA}]},
+                config,
+            )
+            mensagens = resultado["messages"]
+            resposta = _texto(mensagens[-1])
+    return resposta, mensagens
+
+
 def _responder(
     rota: str, pergunta: str, config: dict, historico: list[dict], ao_vivo: AoVivo
 ) -> tuple[str, list]:
-    if rota == "financeiro":
-        with no_atual("financeiro"), ao_vivo.etapa("financeiro"):
-            resultado = ao_vivo.rodar(
-                financeiro_agent, {"messages": _mensagens(historico, pergunta)}, config
-            )
-        resposta = _texto(resultado["messages"][-1])
-        mensagens = resultado["messages"]
-    elif rota == "faq":
+    if rota == "faq":
         with no_atual("faq"), ao_vivo.etapa("faq"):
             resultado = ao_vivo.rodar(
                 faq_agent, {"messages": _mensagens(historico, pergunta)}
             )
-        resposta = _texto(resultado["messages"][-1])
-        mensagens = resultado["messages"]
-    else:
-        with no_atual("agenda"), ao_vivo.etapa("agenda"):
-            resultado = ao_vivo.rodar(
-                agenda_agent, {"messages": _mensagens(historico, pergunta)}, config
-            )
-        resposta = _texto(resultado["messages"][-1])
-        mensagens = resultado["messages"]
+        return _texto(resultado["messages"][-1]), resultado["messages"]
 
-    if rota in {"financeiro", "agenda"}:
-        with no_atual("orquestrador"), ao_vivo.etapa("orquestrador"):
-            resposta = _texto(llm_rapido.invoke(
-                f"{com_contexto_temporal(ORQUESTRADOR_PROMPT_COMPLETO, calendario=False)}\n\nResposta do especialista:\n{resposta}"
-            ))
+    resposta, mensagens = _rodar_especialista(rota, pergunta, config, historico, ao_vivo)
+    # Mesmo depois do aviso, nada gravado: o usuário fica sabendo, em vez de
+    # ler um "registrei" que não aconteceu.
+    if afirmacao_sem_escrita(resposta, mensagens):
+        print(f"[escritas] {rota}: de novo sem tool de escrita; respondendo que nada foi gravado")
+        return RESPOSTA_SEM_ESCRITA, mensagens
+
+    do_especialista = resposta
+    with no_atual("orquestrador"), ao_vivo.etapa("orquestrador"):
+        resposta = _texto(llm_rapido.invoke(
+            f"{com_contexto_temporal(ORQUESTRADOR_PROMPT_COMPLETO, calendario=False)}\n\nResposta do especialista:\n{resposta}"
+        ))
+    # O orquestrador só reescreve; ele não pode transformar "quer que eu
+    # lance?" em "lancei".
+    if (
+        not escritas_confirmadas(mensagens)
+        and not eh_leitura(do_especialista)
+        and afirma_escrita(resposta)
+    ):
+        print(f"[escritas] o orquestrador afirmou uma gravação que o {rota} não fez")
+        return RESPOSTA_SEM_ESCRITA, mensagens
     return resposta, mensagens
 
 
@@ -219,6 +268,14 @@ def executar_fluxo_assessor(
         rota, resposta_direta, msgs_roteador = _identificar_rota(
             pergunta_usuario, config, historico, ao_vivo
         )
+        # O roteador não tem tools de escrita nem lê o banco. Se ele mesmo
+        # respondeu um pedido de finanças ou agenda ("Já registrei..."), a
+        # resposta dele é descartada e o especialista assume (app/escritas.py).
+        if rota == "direta":
+            desvio = rota_forcada(pergunta_usuario, resposta_direta, *_ultima_resposta(historico))
+            if desvio:
+                print(f"[escritas] o roteador respondeu sozinho; encaminhando para {desvio}")
+                rota = desvio
         ao_vivo.avisar({"type": "rota", "rota": rota})
         if rota == "direta":
             resposta, msgs_especialista = resposta_direta, []
@@ -247,8 +304,12 @@ def executar_fluxo_assessor(
         # recusa, juiz sem chave, erro HTTP e timeout. Resposta vazia não foi
         # julgada, então também não confirma. Sem confirmar, o finally fecha
         # a conexão e o Postgres descarta o que as tools gravaram.
+        registros = []
         if resposta.strip() and resposta != FRASE_SEGURA:
             transacao.confirmar()
+            # Os lançamentos gravados vão junto da resposta para o histórico:
+            # no próximo turno, "corrige essa" já sabe o id (app/escritas.py).
+            registros = registros_do_turno(msgs_especialista)
             # O gráfico sai do resultado das tools (app/graficos.py) e só
             # aparece junto de uma resposta aprovada. Falhar aqui não pode
             # custar o turno: a resposta já está pronta.
@@ -265,7 +326,7 @@ def executar_fluxo_assessor(
         salvar_mensagem(session_id, "human",     pergunta_usuario_anonimizado, user_id=user_id)
         salvar_mensagem(
             session_id, "assistant", resposta, user_id=user_id,
-            rota=rota or None, graficos=ao_vivo.graficos,
+            rota=rota or None, graficos=ao_vivo.graficos, registros=registros or None,
         )
 
         status = "ok"

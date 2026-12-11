@@ -50,11 +50,13 @@ PASSOS: dict[str, tuple[str, str]] = {
 # "preparando": o Postgres só confirma depois do juiz (TransacaoTurno).
 PASSOS_DAS_TOOLS: dict[str, tuple[str, str]] = {
     "query_transactions":          ("Buscando seus lançamentos…", "Lançamentos consultados"),
+    "list_transactions":           ("Listando seus lançamentos…", "Lançamentos listados"),
     "summarize_transactions":      ("Agrupando seus lançamentos…", "Lançamentos agrupados"),
     "total_balance":               ("Calculando o saldo…", "Saldo calculado"),
     "daily_balance":               ("Calculando o saldo do dia…", "Saldo do dia calculado"),
     "add_transaction":             ("Preparando o lançamento…", "Lançamento preparado"),
     "update_transaction":          ("Preparando a alteração…", "Alteração preparada"),
+    "remove_transaction":          ("Preparando a remoção…", "Remoção preparada"),
     "limpar_lancamentos":          ("Conferindo os lançamentos para limpar…", "Limpeza conferida"),
     "add_event":                   ("Preparando o compromisso…", "Compromisso preparado"),
     "query_events":                ("Buscando seus compromissos…", "Compromissos consultados"),

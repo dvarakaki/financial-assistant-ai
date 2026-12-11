@@ -35,6 +35,17 @@
     return seguro && !next.startsWith('/login.html') ? next : 'index.html';
   }
 
+  // Sai do login para o app. A barra mostra só "/" e o arquivo real fica no
+  // history.state (ver ui.js). Ir para "/" estando em "/" é tratado pelo
+  // navegador como recarregar a mesma entrada, que mantém esse estado: o chat
+  // lia "arquivo: /login.html" e voltava para cá, num laço sem fim. O estado
+  // é limpo antes de sair.
+  function irParaDestino() {
+    const alvo = destino();
+    try { window.history.replaceState(null, '', window.location.href); } catch { /* segue */ }
+    window.location.replace(alvo);
+  }
+
   /* ---------------------------------------------- erros */
   function erroNoCampo(input, caixa, texto) {
     input.setAttribute('aria-invalid', 'true');
@@ -232,7 +243,7 @@
           seta.innerHTML = icon('check');
           animar(seta.firstElementChild, 'pop');
         }
-        setTimeout(() => window.location.replace(destino()), 380);
+        setTimeout(irParaDestino, 380);
         return;
       }
 
@@ -260,7 +271,7 @@
   lerSessao().then((sessao) => {
     if (!sessao) return;
     if (sessao.autenticado) {
-      window.location.replace(destino());
+      irParaDestino();
     } else if (!sessao.protegido) {
       els.avisoLocal.hidden = false;
     }

@@ -4,6 +4,7 @@ Limpeza dos lançamentos financeiros (tabela transactions).
 Quem usa:
   - a tool `limpar_lancamentos` (chat), em dois turnos: um resumo, e a
     limpeza só depois que o usuário confirma numa nova mensagem;
+  - a tool `remove_transaction` (chat), para UM lançamento (apagar_um);
   - a rota POST /financeiro/limpar (tela Configurações).
 
 Apagar não tem "desfazer" na interface, então nada some de verdade: antes do
@@ -136,6 +137,17 @@ def apagar(cur, filtros: Filtros) -> int:
         params,
     )
     cur.execute(f"DELETE FROM transactions t{onde};", params)
+    return cur.rowcount
+
+
+def apagar_um(cur, id_: int) -> int:
+    """Copia UM lançamento para transactions_removidas e o apaga (tool
+    remove_transaction). Devolve quantas linhas saíram (0 ou 1)."""
+    cur.execute(
+        f"INSERT INTO transactions_removidas ({_COLUNAS}) SELECT {_COLUNAS} FROM transactions WHERE id = %s;",
+        (id_,),
+    )
+    cur.execute("DELETE FROM transactions WHERE id = %s;", (id_,))
     return cur.rowcount
 
 
