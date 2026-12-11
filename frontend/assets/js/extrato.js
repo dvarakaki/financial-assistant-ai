@@ -1,0 +1,418 @@
+// Extrato: todas as entradas e saídas, com filtros, do mais recente para o
+// mais antigo, como num extrato de banco.
+//
+// Tudo vem de GET /financeiro/extrato (app/extrato.py), 50 por vez; os
+// totais valem para o filtro inteiro. O CSV sai de /financeiro/extrato.csv
+// com o mesmo filtro. Descrições e categorias são dados do usuário: entram
+// por textContent, nunca por innerHTML.
+(function () {
+  'use strict';
+
+  const { api, API_BASE, icon, pintarIcones, parametros, gravarParametros } = window.UI;
+  const BRL = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
+  const NUM = new Intl.NumberFormat('pt-BR');
+  const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+  const SEMANA = ['domingo', 'segunda-feira', 'terça-feira', 'quarta-feira', 'quinta-feira', 'sexta-feira', 'sábado'];
+  const CHAVE_DA_PERGUNTA = 'assessoria_pergunta';
+  const DATA_VALIDA = /^\d{4}-\d{2}-\d{2}$/;
+  const TIPOS = ['', 'entradas', 'saidas'];
+
+  const $ = (id) => document.getElementById(id);
+  const raiz = $('extrato');
+  const aviso = $('aviso');
+  const campoPeriodo = $('periodo');
+  const campoDe = $('de');
+  const campoAte = $('ate');
+  const campoCategoria = $('categoria');
+  const campoBusca = $('busca');
+  const grupoTipo = $('tipo');
+
+  const filtros = { periodo: 'mes', de: null, ate: null, tipo: '', categoria: '', busca: '' };
+  let pagina = 1;
+  let carregados = [];
+  const dias = new Map();       // dia -> totais do dia e saldo ao fim (vêm do servidor)
+  let ultimo = null;            // a última resposta
+  let pedidoAtual = 0;
+
+  /* ------------------------------------------------ utilidades */
+  function no(tag, classe, texto) {
+    const el = document.createElement(tag);
+    if (classe) el.className = classe;
+    if (texto != null) el.textContent = texto;
+    return el;
+  }
+
+  const plural = (n, um, varios) => `${NUM.format(n)} ${n === 1 ? um : varios}`;
+  const dois = (n) => String(n).padStart(2, '0');
+  const iso = (ano, mes, dia) => `${ano}-${dois(mes)}-${dois(dia)}`;   // mes de 1 a 12
+  const ultimoDia = (ano, mes) => new Date(Date.UTC(ano, mes, 0)).getUTCDate();
+
+  function hoje() {
+    const d = new Date();
+    return { ano: d.getFullYear(), mes: d.getMonth() + 1, dia: d.getDate() };
+  }
+
+  // Mês relativo ao atual: 0 = este, -1 = o passado...
+  function mesRelativo(n) {
+    const h = hoje();
+    const total = h.ano * 12 + (h.mes - 1) + n;
+    return { ano: Math.floor(total / 12), mes: (total % 12) + 1 };
+  }
+
+  function periodoPronto(nome) {
+    const h = hoje();
+    if (nome === 'mes') return { de: iso(h.ano, h.mes, 1), ate: iso(h.ano, h.mes, ultimoDia(h.ano, h.mes)) };
+    if (nome === 'mes_passado') {
+      const m = mesRelativo(-1);
+      return { de: iso(m.ano, m.mes, 1), ate: iso(m.ano, m.mes, ultimoDia(m.ano, m.mes)) };
+    }
+    if (nome === '3meses') {
+      const m = mesRelativo(-2);
+      return { de: iso(m.ano, m.mes, 1), ate: iso(h.ano, h.mes, ultimoDia(h.ano, h.mes)) };
+    }
+    if (nome === 'ano') return { de: iso(h.ano, 1, 1), ate: iso(h.ano, 12, 31) };
+    if (nome === 'tudo') return { de: null, ate: null };
+    return null;
+  }
+
+  // Um de/ate que bate com um período pronto vira ele (o link do painel cai em "Este mês").
+  function periodoDe(de, ate) {
+    if (!de && !ate) return 'tudo';
+    for (const nome of ['mes', 'mes_passado', '3meses', 'ano']) {
+      const p = periodoPronto(nome);
+      if (p.de === de && p.ate === ate) return nome;
+    }
+    return 'datas';
+  }
+
+  function dataCurta(texto) {
+    const [ano, mes, dia] = texto.split('-');
+    return `${dia}/${mes}/${ano}`;
+  }
+
+  function dataLonga(texto) {
+    const [ano, mes, dia] = texto.split('-').map(Number);
+    const semana = SEMANA[new Date(Date.UTC(ano, mes - 1, dia)).getUTCDay()];
+    const anoTexto = ano !== hoje().ano ? ` de ${ano}` : '';
+    return `${semana[0].toUpperCase()}${semana.slice(1)}, ${dia} de ${MESES[mes - 1]}${anoTexto}`;
+  }
+
+  function descricaoDoPeriodo() {
+    const { de, ate } = filtros;
+    const rotulos = { mes: 'Este mês', mes_passado: 'Mês passado', '3meses': 'Últimos 3 meses', ano: 'Este ano', tudo: 'Todo o histórico' };
+    if (filtros.periodo !== 'datas') return rotulos[filtros.periodo];
+    if (de && ate) return `${dataCurta(de)} a ${dataCurta(ate)}`;
+    if (de) return `Desde ${dataCurta(de)}`;
+    if (ate) return `Até ${dataCurta(ate)}`;
+    return 'Todo o histórico';
+  }
+
+  // Abre uma conversa nova com o pedido já escrito (assets/js/chat.js lê e apaga).
+  function perguntarAoAssessor(texto) {
+    try { sessionStorage.setItem(CHAVE_DA_PERGUNTA, texto); } catch { /* segue sem o texto pronto */ }
+    window.location.href = 'index.html#nova';
+  }
+
+  /* ------------------------------------------------ filtros <-> endereço */
+  function consulta() {
+    const params = new URLSearchParams();
+    if (filtros.de) params.set('de', filtros.de);
+    if (filtros.ate) params.set('ate', filtros.ate);
+    if (filtros.tipo) params.set('tipo', filtros.tipo);
+    if (filtros.categoria) params.set('categoria', filtros.categoria);
+    if (filtros.busca) params.set('busca', filtros.busca);
+    return params;
+  }
+
+  function lerDoEndereco() {
+    const params = parametros();
+    const de = params.get('de');
+    const ate = params.get('ate');
+    const tipo = params.get('tipo') || '';
+    if (DATA_VALIDA.test(de || '') || DATA_VALIDA.test(ate || '')) {
+      filtros.de = DATA_VALIDA.test(de || '') ? de : null;
+      filtros.ate = DATA_VALIDA.test(ate || '') ? ate : null;
+      filtros.periodo = periodoDe(filtros.de, filtros.ate);
+    } else {
+      const nome = params.get('periodo') === 'tudo' ? 'tudo' : 'mes';
+      Object.assign(filtros, { periodo: nome }, periodoPronto(nome));
+    }
+    filtros.tipo = TIPOS.includes(tipo) ? tipo : '';
+    filtros.categoria = (params.get('categoria') || '').slice(0, 64);
+    filtros.busca = (params.get('busca') || '').slice(0, 80);
+  }
+
+  function gravarNoEndereco() {
+    const params = consulta();
+    if (filtros.periodo === 'tudo') params.set('periodo', 'tudo');
+    gravarParametros(params);
+  }
+
+  function pintarFiltros() {
+    campoPeriodo.value = filtros.periodo;
+    const datas = filtros.periodo === 'datas';
+    $('campo-de').hidden = !datas;
+    $('campo-ate').hidden = !datas;
+    campoDe.value = filtros.de || '';
+    campoAte.value = filtros.ate || '';
+    const indice = TIPOS.indexOf(filtros.tipo);
+    grupoTipo.style.setProperty('--seg', String(indice));
+    grupoTipo.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.tipo === filtros.tipo)));
+    if (campoCategoria.value !== filtros.categoria) {
+      garantirCategoria(filtros.categoria);
+      campoCategoria.value = filtros.categoria;
+    }
+    if (document.activeElement !== campoBusca) campoBusca.value = filtros.busca;
+    const algum = filtros.tipo || filtros.categoria || filtros.busca || filtros.periodo !== 'mes';
+    $('limpar').hidden = !algum;
+    const partes = [descricaoDoPeriodo()];
+    if (filtros.tipo) partes.push(filtros.tipo === 'entradas' ? 'só entradas' : 'só saídas');
+    if (filtros.categoria) partes.push(`categoria ${filtros.categoria}`);
+    if (filtros.busca) partes.push(`com “${filtros.busca}”`);
+    $('filtros-resumo').textContent = partes.join(' · ');
+    const busca = consulta().toString();
+    $('baixar').href = `${API_BASE}/financeiro/extrato.csv${busca ? `?${busca}` : ''}`;
+  }
+
+  // Uma categoria vinda do endereço entra na lista mesmo antes da resposta.
+  function garantirCategoria(nome) {
+    if (!nome) return;
+    const existe = [...campoCategoria.options].some((o) => o.value.toLowerCase() === nome.toLowerCase());
+    if (!existe) campoCategoria.appendChild(new Option(nome, nome));
+  }
+
+  function pintarCategorias(nomes) {
+    const escolhida = filtros.categoria;
+    campoCategoria.replaceChildren(new Option('Todas', ''));
+    nomes.forEach((nome) => campoCategoria.appendChild(new Option(nome, nome)));
+    garantirCategoria(escolhida);
+    const igual = [...campoCategoria.options].find((o) => o.value.toLowerCase() === escolhida.toLowerCase());
+    campoCategoria.value = igual ? igual.value : '';
+  }
+
+  /* ------------------------------------------------ carregar */
+  async function carregar({ acrescentar = false } = {}) {
+    const meu = ++pedidoAtual;
+    if (!acrescentar) pagina = 1;
+    raiz.setAttribute('aria-busy', 'true');
+    raiz.classList.add('is-carregando');
+    $('mais').disabled = true;
+    try {
+      const params = consulta();
+      params.set('pagina', String(pagina));
+      const resposta = await api(`/financeiro/extrato?${params}`);
+      const corpo = await resposta.json().catch(() => null);
+      if (!resposta.ok || !corpo) {
+        throw new Error(typeof corpo?.detail === 'string' ? corpo.detail : 'Não consegui carregar o extrato agora.');
+      }
+      if (meu !== pedidoAtual) return;
+      ultimo = corpo;
+      if (!acrescentar) { carregados = []; dias.clear(); }
+      carregados = carregados.concat(corpo.lancamentos);
+      corpo.dias.forEach((d) => dias.set(d.dia, d));
+      aviso.hidden = true;
+      pintarCategorias(corpo.categorias || []);
+      desenhar(corpo);
+    } catch (erro) {
+      if (meu !== pedidoAtual) return;
+      $('aviso-texto').textContent = erro.message || 'Não consegui carregar o extrato agora.';
+      aviso.hidden = false;
+    } finally {
+      if (meu === pedidoAtual) {
+        raiz.setAttribute('aria-busy', 'false');
+        raiz.classList.remove('is-carregando');
+        $('mais').disabled = false;
+      }
+    }
+  }
+
+  /* ------------------------------------------------ desenhar */
+  function desenhar(d) {
+    $('total-entradas').textContent = BRL.format(d.entradas);
+    $('total-saidas').textContent = BRL.format(d.saidas);
+    const saldo = $('total-saldo');
+    saldo.textContent = `${d.saldo < 0 ? '−' : ''}${BRL.format(Math.abs(d.saldo))}`;
+    saldo.classList.toggle('kpi__valor--negativo', d.saldo < 0);
+    $('total-lancamentos').textContent = NUM.format(d.total);
+    $('lista-sub').textContent = descricaoDoPeriodo();
+
+    const caixa = $('dias');
+    caixa.replaceChildren();
+    if (!carregados.length) {
+      const vazio = no('div', 'extrato__vazio');
+      const algum = filtros.tipo || filtros.categoria || filtros.busca;
+      vazio.append(no('p', null, algum
+        ? 'Nenhum lançamento com esses filtros.'
+        : `Nenhum lançamento em “${descricaoDoPeriodo().toLowerCase()}”.`));
+      if (algum) {
+        const limpar = no('button', 'btn btn--secondary btn--sm', 'Limpar filtros');
+        limpar.type = 'button';
+        limpar.addEventListener('click', limparFiltros);
+        vazio.append(limpar);
+      } else {
+        const p = no('p', 'extrato__dica');
+        const link = no('a', null, 'Registre pela conversa');
+        link.href = 'index.html#nova';
+        p.append(link, ', por exemplo: “gastei 32 reais no almoço”.');
+        vazio.append(p);
+      }
+      caixa.append(vazio);
+    } else {
+      let grupo = null;
+      let lista = null;
+      carregados.forEach((l) => {
+        if (!grupo || grupo.dataset.dia !== l.dia) {
+          grupo = desenharDia(l.dia);
+          lista = grupo.querySelector('.movs');
+          caixa.appendChild(grupo);
+        }
+        lista.appendChild(desenharLancamento(l));
+      });
+    }
+
+    $('mostrando').textContent = d.total
+      ? (carregados.length < d.total ? `Mostrando ${NUM.format(carregados.length)} de ${NUM.format(d.total)}` : plural(d.total, 'lançamento', 'lançamentos'))
+      : '';
+    $('mais').hidden = !d.tem_mais;
+    pintarIcones();
+  }
+
+  function valorComSinal(valor) {
+    if (Math.abs(valor) < 0.005) return BRL.format(0);
+    return `${valor > 0 ? '+' : '−'}${BRL.format(Math.abs(valor))}`;
+  }
+
+  function desenharDia(dia) {
+    const info = dias.get(dia);
+    const grupo = no('section', 'dia');
+    grupo.dataset.dia = dia;
+    const id = `dia-${dia}`;
+    grupo.setAttribute('aria-labelledby', id);
+    const topo = no('header', 'dia__topo');
+    const titulo = no('h3', 'dia__titulo', dataLonga(dia));
+    titulo.id = id;
+    const lado = no('div', 'dia__lado');
+    if (info) {
+      const liquido = no('span', `dia__liquido${info.liquido > 0 ? ' is-positivo' : ''}${info.liquido < 0 ? ' is-negativo' : ''}`, valorComSinal(info.liquido));
+      liquido.title = `Entradas ${BRL.format(info.entradas)} · Saídas ${BRL.format(info.saidas)}${filtros.tipo || filtros.categoria || filtros.busca ? ' (com os filtros)' : ''}`;
+      lado.append(liquido);
+      if (info.saldo_ao_fim != null) {
+        const saldo = no('span', 'dia__saldo');
+        saldo.append('Saldo ao fim do dia ', no('strong', null, `${info.saldo_ao_fim < 0 ? '−' : ''}${BRL.format(Math.abs(info.saldo_ao_fim))}`));
+        saldo.title = 'Todas as entradas menos todas as saídas registradas até o fim deste dia, sem os filtros';
+        lado.append(saldo);
+      }
+    }
+    topo.append(titulo, lado);
+    grupo.append(topo, no('ul', 'movs'));
+    return grupo;
+  }
+
+  function desenharLancamento(l) {
+    const entrada = l.tipo === 'entradas';
+    const item = no('li', `mov recente ${entrada ? 'recente--entrada' : 'recente--saida'}`);
+    const icone = no('span', 'recente__icone');
+    icone.innerHTML = icon(entrada ? 'arrow-down-left' : 'arrow-up-right');
+    icone.setAttribute('aria-hidden', 'true');
+    const textos = no('span', 'recente__textos');
+    const meta = [l.categoria, l.forma].filter(Boolean).join(' · ');
+    textos.append(no('span', 'recente__nome', l.descricao), no('span', 'recente__meta', meta));
+    if (l.texto_original && l.texto_original.toLowerCase() !== l.descricao.toLowerCase()) {
+      textos.title = `Como foi registrado: “${l.texto_original}”`;
+    }
+    const valor = no('span', 'recente__valor', `${entrada ? '+' : '−'}${BRL.format(l.valor)}`);
+    valor.setAttribute('aria-label', `${entrada ? 'Entrada' : 'Saída'} de ${BRL.format(l.valor)}`);
+    const lado = no('span', 'recente__lado');
+    lado.append(valor, no('span', 'recente__dia', `id ${l.id}`));
+
+    const corrigir = no('button', 'icon-btn mov__corrigir');
+    corrigir.type = 'button';
+    corrigir.innerHTML = icon('square-pen');
+    const resumo = `${l.descricao}, ${entrada ? 'entrada' : 'saída'} de ${BRL.format(l.valor)} em ${dataCurta(l.dia)}`;
+    corrigir.setAttribute('aria-label', `Corrigir com o assessor: ${resumo}`);
+    corrigir.title = 'Corrigir ou apagar com o assessor';
+    corrigir.addEventListener('click', () => {
+      perguntarAoAssessor(`Quero corrigir o lançamento id ${l.id} (${resumo}): `);
+    });
+    item.append(icone, textos, lado, corrigir);
+    return item;
+  }
+
+  /* ------------------------------------------------ eventos */
+  function mudou() {
+    pintarFiltros();
+    gravarNoEndereco();
+    carregar();
+  }
+
+  function limparFiltros() {
+    Object.assign(filtros, { periodo: 'mes', tipo: '', categoria: '', busca: '' }, periodoPronto('mes'));
+    campoBusca.value = '';
+    mudou();
+  }
+
+  campoPeriodo.addEventListener('change', () => {
+    filtros.periodo = campoPeriodo.value;
+    if (filtros.periodo === 'datas') {
+      // Começa das datas que já estavam valendo; a pessoa ajusta.
+      if (!filtros.de && !filtros.ate) Object.assign(filtros, periodoPronto('mes'));
+      pintarFiltros();
+      campoDe.focus();
+      return;
+    }
+    Object.assign(filtros, periodoPronto(filtros.periodo));
+    mudou();
+  });
+
+  [campoDe, campoAte].forEach((campo) => campo.addEventListener('change', () => {
+    filtros.de = DATA_VALIDA.test(campoDe.value) ? campoDe.value : null;
+    filtros.ate = DATA_VALIDA.test(campoAte.value) ? campoAte.value : null;
+    if (filtros.de && filtros.ate && filtros.de > filtros.ate) [filtros.de, filtros.ate] = [filtros.ate, filtros.de];
+    mudou();
+  }));
+
+  grupoTipo.addEventListener('click', (evento) => {
+    const botao = evento.target.closest('button[data-tipo]');
+    if (!botao || botao.dataset.tipo === filtros.tipo) return;
+    filtros.tipo = botao.dataset.tipo;
+    mudou();
+  });
+
+  campoCategoria.addEventListener('change', () => {
+    filtros.categoria = campoCategoria.value;
+    mudou();
+  });
+
+  let espera = null;
+  campoBusca.addEventListener('input', () => {
+    clearTimeout(espera);
+    espera = setTimeout(() => {
+      const texto = campoBusca.value.trim();
+      if (texto === filtros.busca) return;
+      filtros.busca = texto;
+      mudou();
+    }, 350);
+  });
+  campoBusca.addEventListener('keydown', (evento) => {
+    if (evento.key !== 'Enter') return;
+    clearTimeout(espera);
+    filtros.busca = campoBusca.value.trim();
+    mudou();
+  });
+
+  $('limpar').addEventListener('click', limparFiltros);
+  $('tentar-de-novo').addEventListener('click', () => carregar());
+  $('mais').addEventListener('click', () => {
+    if (!ultimo?.tem_mais) return;
+    pagina += 1;
+    carregar({ acrescentar: true });
+  });
+
+  /* ------------------------------------------------ início */
+  lerDoEndereco();
+  pintarFiltros();
+  gravarNoEndereco();
+  pintarIcones();
+  requestAnimationFrame(() => requestAnimationFrame(() => grupoTipo.classList.add('is-pronto')));
+  carregar();
+})();

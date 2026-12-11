@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#F6F7F9" media="(prefers-color-scheme: light)" />
+  <meta name="theme-color" content="#0B0E13" media="(prefers-color-scheme: dark)" />
+  <title>Extrato · AssessorIA</title>
+  <script>try{var t=localStorage.getItem("assessoria_tema");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t;if(localStorage.getItem("assessoria_sidebar")==="oculta")document.documentElement.dataset.sidebar="oculta"}catch(e){}</script>
+  <script>/* a barra de endereço mostra só o domínio; o arquivo real e a busca ficam no history.state (ver ui.js) */(function(){try{var c=location.pathname,s=history.state;if(c==="/"){if(s&&s.arquivo&&s.arquivo!=="/"&&s.arquivo!=="/index.html"){document.documentElement.style.visibility="hidden";location.replace(s.arquivo+(s.busca||""))}return}history.replaceState({arquivo:c,busca:location.search},"","/"+location.hash)}catch(e){}})();</script>
+  <link rel="icon" href="favicon.ico?v=2" sizes="32x32" />
+  <link rel="icon" href="assets/favicon.svg?v=2" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="assets/apple-touch-icon.png?v=2" />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="assets/css/base.css?v=4" />
+  <link rel="stylesheet" href="assets/css/graficos.css" />
+  <link rel="stylesheet" href="assets/css/painel.css" />
+  <link rel="stylesheet" href="assets/css/extrato.css" />
+</head>
+<body data-page="extrato">
+  <a class="skip-link" href="#conteudo">Pular para o extrato</a>
+  <div class="app">
+    <aside class="sidebar" id="sidebar" aria-label="Menu lateral"></aside>
+    <div class="scrim" data-close-drawer></div>
+    <div class="main">
+      <header class="page-header">
+        <button class="icon-btn page-header__menu" type="button" data-open-drawer aria-label="Abrir menu lateral" title="Abrir menu lateral (Ctrl+\)" aria-controls="sidebar" aria-expanded="false">
+          <span class="only-mobile" data-icon="menu"></span>
+          <span class="only-desktop" data-icon="panel-left"></span>
+        </button>
+        <div class="page-header__titles">
+          <h1 class="page-header__title">Extrato</h1>
+        </div>
+        <div class="page-header__actions">
+          <a class="btn btn--secondary btn--sm" href="extrato.csv" id="baixar" download title="Baixar os lançamentos deste filtro em CSV (abre no Excel e no Google Planilhas)">
+            <span data-icon="download"></span><span class="only-desktop">Baixar CSV</span>
+          </a>
+        </div>
+      </header>
+      <main class="page" id="conteudo" tabindex="-1">
+        <div class="page__inner extrato" id="extrato" aria-busy="true">
+          <!-- Filtros: tudo abaixo (totais e lista) segue o que está escolhido aqui. -->
+          <section class="card filtros" aria-label="Filtros do extrato">
+            <div class="filtros__grade">
+              <div class="field filtros__periodo">
+                <label class="label" for="periodo">Período</label>
+                <select class="input" id="periodo">
+                  <option value="mes">Este mês</option>
+                  <option value="mes_passado">Mês passado</option>
+                  <option value="3meses">Últimos 3 meses</option>
+                  <option value="ano">Este ano</option>
+                  <option value="tudo">Todo o histórico</option>
+                  <option value="datas">Escolher datas</option>
+                </select>
+              </div>
+              <div class="field filtros__data" id="campo-de" hidden>
+                <label class="label" for="de">De</label>
+                <input class="input num" type="date" id="de" />
+              </div>
+              <div class="field filtros__data" id="campo-ate" hidden>
+                <label class="label" for="ate">Até</label>
+                <input class="input num" type="date" id="ate" />
+              </div>
+              <div class="field filtros__tipo">
+                <span class="label" id="rotulo-tipo">Tipo</span>
+                <div class="segmented" id="tipo" role="group" aria-labelledby="rotulo-tipo">
+                  <button type="button" data-tipo="" aria-pressed="true">Tudo</button>
+                  <button type="button" data-tipo="entradas" aria-pressed="false">Entradas</button>
+                  <button type="button" data-tipo="saidas" aria-pressed="false">Saídas</button>
+                </div>
+              </div>
+              <div class="field filtros__categoria">
+                <label class="label" for="categoria">Categoria</label>
+                <select class="input" id="categoria">
+                  <option value="">Todas</option>
+                </select>
+              </div>
+              <div class="field filtros__busca">
+                <label class="label" for="busca">Buscar</label>
+                <div class="input-group input-group--lead">
+                  <span class="input-group__lead" data-icon="search"></span>
+                  <input class="input" type="search" id="busca" maxlength="80" placeholder="Uber, mercado, salário…" autocomplete="off" />
+                </div>
+              </div>
+            </div>
+            <div class="filtros__rodape">
+              <span class="filtros__resumo" id="filtros-resumo" aria-live="polite"></span>
+              <button class="btn btn--ghost btn--xs" type="button" id="limpar" hidden>
+                <span data-icon="x"></span><span>Limpar filtros</span>
+              </button>
+            </div>
+          </section>
+
+          <div class="notice notice--danger painel__aviso" id="aviso" role="alert" hidden>
+            <span data-icon="alert-circle"></span>
+            <span id="aviso-texto"></span>
+            <button class="btn btn--secondary btn--xs" type="button" id="tentar-de-novo">Tentar de novo</button>
+          </div>
+
+          <!-- Os totais valem para o filtro inteiro, não só para o que está carregado na lista. -->
+          <section class="kpis extrato__totais" aria-label="Totais do filtro">
+            <article class="card kpi kpi--entradas">
+              <div class="kpi__topo"><span class="kpi__icone" data-icon="arrow-down-left"></span><h2 class="kpi__rotulo">Entradas</h2></div>
+              <span class="kpi__valor" id="total-entradas">—</span>
+            </article>
+            <article class="card kpi kpi--saidas">
+              <div class="kpi__topo"><span class="kpi__icone" data-icon="arrow-up-right"></span><h2 class="kpi__rotulo">Saídas</h2></div>
+              <span class="kpi__valor" id="total-saidas">—</span>
+            </article>
+            <article class="card kpi kpi--saldo">
+              <div class="kpi__topo"><span class="kpi__icone" data-icon="wallet"></span><h2 class="kpi__rotulo">Saldo do período</h2></div>
+              <span class="kpi__valor" id="total-saldo">—</span>
+            </article>
+            <article class="card kpi kpi--metas">
+              <div class="kpi__topo"><span class="kpi__icone" data-icon="receipt"></span><h2 class="kpi__rotulo">Lançamentos</h2></div>
+              <span class="kpi__valor" id="total-lancamentos">—</span>
+            </article>
+          </section>
+
+          <section class="card bloco lista" aria-labelledby="titulo-lista">
+            <header class="bloco__topo">
+              <h2 class="bloco__titulo" id="titulo-lista">Lançamentos</h2>
+              <span class="bloco__sub" id="lista-sub"></span>
+            </header>
+            <div class="dias" id="dias"></div>
+            <div class="lista__rodape">
+              <span class="lista__mostrando" id="mostrando" aria-live="polite"></span>
+              <button class="btn btn--secondary btn--sm" type="button" id="mais" hidden>
+                <span data-icon="chevron-down"></span><span>Carregar mais</span>
+              </button>
+            </div>
+          </section>
+        </div>
+      </main>
+    </div>
+  </div>
+  <script src="assets/js/ui.js?v=8"></script>
+  <script src="assets/js/extrato.js"></script>
+</body>
+</html>

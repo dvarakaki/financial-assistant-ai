@@ -72,6 +72,8 @@
     'gauge': '<path d="m12 14 4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/>',
     'arrow-up-right': '<path d="M7 7h10v10"/><path d="M7 17 17 7"/>',
     'arrow-down-left': '<path d="M17 7 7 17"/><path d="M17 17H7V7"/>',
+    search: '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>',
+    download: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/>',
   };
 
   function icon(nome, classe = '') {
@@ -175,6 +177,7 @@
     { id: 'quadro', href: 'quadro.html', icone: 'kanban', rotulo: 'Quadro do dia' },
     { id: 'agenda', href: 'agenda.html', icone: 'calendar', rotulo: 'Agenda' },
     { id: 'painel', href: 'painel.html', icone: 'layout-dashboard', rotulo: 'Painel financeiro' },
+    { id: 'extrato', href: 'extrato.html', icone: 'receipt', rotulo: 'Extrato' },
   ];
   // Perfil financeiro e Monitoramento não ficam no menu: abrem a partir das
   // Configurações (o cartão do usuário, no rodapé do menu).
@@ -205,7 +208,7 @@
         </button>
       </div>
 
-      <button class="btn btn--secondary btn--block" type="button" data-nova-conversa>
+      <button class="btn btn--block sidebar__nova" type="button" data-nova-conversa>
         <span data-icon="square-pen"></span>Nova conversa
       </button>
 

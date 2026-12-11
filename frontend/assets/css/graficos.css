@@ -98,6 +98,18 @@
 }
 .colunas__realce { fill: var(--surface-2); pointer-events: none; transition: opacity var(--dur-fast) var(--ease); }
 
+/* linhas: acumulado dia a dia; a referência (mês anterior) é tracejada */
+.linhas__linha { fill: none; stroke: var(--cor); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.linhas__linha--ref { stroke-width: 1.5; stroke-dasharray: 4 4; }
+.linhas__linha.is-entrando { stroke-dasharray: 1; stroke-dashoffset: 1; animation: tracar 720ms var(--ease-out) forwards; }
+@keyframes tracar { to { stroke-dashoffset: 0; } }
+.linhas__fim { fill: var(--cor); stroke: var(--surface); stroke-width: 2; }
+.linhas__ponto { fill: var(--cor); stroke: var(--surface); stroke-width: 2; pointer-events: none; transition: opacity var(--dur-fast) var(--ease); }
+.linhas__guia { stroke: var(--border-strong); stroke-width: 1; pointer-events: none; transition: opacity var(--dur-fast) var(--ease); }
+.grafico--linhas .grafico__amostra { width: 14px; height: 2px; border-radius: 1px; }
+.grafico--linhas .grafico__amostra--ref { background: repeating-linear-gradient(90deg, var(--cor) 0 4px, transparent 4px 7px); }
+@media (prefers-reduced-motion: reduce) { .linhas__linha.is-entrando { animation: none; stroke-dasharray: none; stroke-dashoffset: 0; } }
+
 /* participação: uma barra alta, uma parte por categoria */
 .part__barra { display: flex; gap: 2px; height: 28px; transform-origin: left center; }
 .part__bloco {

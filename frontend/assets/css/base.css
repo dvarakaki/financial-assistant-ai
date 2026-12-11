@@ -468,6 +468,24 @@ svg { display: block; flex-shrink: 0; }
   padding: 2px 6px 0;
 }
 .sidebar__close { display: none; }
+/* "Nova conversa": a ação principal da barra, mais alta e mais firme que os
+   itens do menu logo abaixo, com um leve tom da marca. */
+.sidebar__nova {
+  --btn-h: 46px;
+  --icon: 18px;
+  gap: 10px;
+  border: 1.5px solid var(--brand-soft-border);
+  background: var(--brand-soft);
+  color: var(--text);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  box-shadow: var(--shadow-sm);
+}
+.sidebar__nova [data-icon] { color: var(--brand-text); }
+.sidebar__nova:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--brand) 55%, transparent);
+  background: color-mix(in srgb, var(--brand) 16%, var(--sidebar));
+}
 .sidebar__collapse { margin-right: -6px; color: var(--text-3); }
 .sidebar__collapse:hover { color: var(--text); }
 

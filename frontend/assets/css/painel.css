@@ -458,6 +458,72 @@
 .recente--saida .recente__icone   { background: color-mix(in srgb, var(--serie-2) 16%, var(--surface)); }
 .recente--entrada .recente__valor { color: var(--ok); }
 
+/* ---- análises do mês ---- */
+.analises { display: flex; flex-direction: column; gap: 12px; }
+.bloco__rodape { align-self: flex-start; margin-top: 12px; }
+
+.origem__icone { color: var(--text); --icon: 16px; background: color-mix(in srgb, var(--serie-1) 16%, var(--surface)); }
+.origem__valor { color: var(--ok); }
+
+.repetido { list-style: none; }
+.repetido + .repetido .repetido__linha { border-top: 1px solid var(--border); }
+.repetido:first-child .repetido__linha { border-top: 0; padding-top: 4px; }
+.repetido__linha {
+  margin: 0 -8px;
+  padding: 10px 8px;
+  border-radius: var(--r-sm);
+  color: inherit;
+  text-decoration: none;
+  transition: background-color var(--dur-fast) var(--ease);
+}
+.repetido__linha:hover { background: var(--surface-2); }
+.repetido__linha:focus-visible { outline: 2px solid var(--brand); outline-offset: 0; }
+.repetido .gasto__posicao { font-size: var(--fs-xs); }
+
+.faixas__resumo { margin: 0 0 10px; font-size: var(--fs-sm); color: var(--text-2); line-height: 1.5; }
+.faixas__resumo strong { color: var(--text); font-weight: 600; }
+.faixas { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
+.faixa {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas: "nome valor" "barra barra" "meta meta";
+  gap: 4px 12px;
+}
+.faixa__nome { grid-area: nome; font-size: var(--fs-sm); font-weight: 500; color: var(--text); }
+.faixa__valor { grid-area: valor; font-size: var(--fs-sm); font-weight: 600; color: var(--text); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.faixa__meta { grid-area: meta; font-size: var(--fs-xs); color: var(--text-3); }
+.faixa.is-vazia .faixa__nome, .faixa.is-vazia .faixa__valor { color: var(--text-3); font-weight: 400; }
+.faixa.is-vazia { grid-template-areas: "nome valor" "meta meta"; }
+.faixa.is-vazia .categoria__trilho { display: none; }
+
+.meses__rolagem { overflow-x: auto; margin: 0 -4px; padding: 0 4px; }
+.meses__tabela { width: 100%; border-collapse: collapse; font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
+.meses__tabela th, .meses__tabela td { padding: 9px 8px; text-align: left; white-space: nowrap; border-top: 1px solid var(--border); }
+.meses__tabela thead th { border-top: 0; padding-top: 2px; font-size: var(--fs-xs); font-weight: 500; color: var(--text-3); }
+.meses__tabela .num { text-align: right; }
+.meses__tabela tbody th { font-weight: 500; color: var(--text); }
+.meses__tabela tbody tr.is-atual { background: var(--surface-2); }
+.meses__tabela tbody tr.is-atual th { font-weight: 600; }
+.meses__tabela tfoot th, .meses__tabela tfoot td { font-weight: 600; color: var(--text); border-top: 1px solid var(--border-strong); }
+.meses__tabela td.is-negativo { color: var(--danger-text); }
+.meses__tabela .meses__entradas { color: var(--ok); }
+.meses__nota { font-size: var(--fs-xs); font-weight: 400; color: var(--text-3); }
+.meses__ir {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
+  text-decoration: underline dotted;
+  text-decoration-color: var(--border-strong);
+  text-underline-offset: 3px;
+  transition: text-decoration-color var(--dur-fast) var(--ease);
+}
+.meses__ir:hover { color: var(--brand-text); text-decoration-style: solid; text-decoration-color: currentColor; }
+.meses__ir:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; border-radius: 4px; }
+
 /* ---- gráficos (assets/js/graficos.js) ---- */
 .painel__grafico { min-width: 0; display: flex; }
 .painel__grafico > * { flex: 1; min-width: 0; }

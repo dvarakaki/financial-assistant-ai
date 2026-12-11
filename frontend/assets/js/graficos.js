@@ -1,8 +1,10 @@
 // Gráficos das respostas do assessor.
 //
-// O backend (app/graficos.py) manda o gráfico pronto: forma, rótulos e valores
-// tirados direto do banco. Aqui só há desenho e leitura: barras, colunas,
-// participação e a tabela com todos os números. Rótulos são dados, então
+// O backend (app/graficos.py e app/painel.py) manda o gráfico pronto: forma,
+// rótulos e valores tirados direto do banco. Aqui só há desenho e leitura:
+// barras, colunas, linhas, participação e a tabela com todos os números.
+// "soma: false" marca valores que não se somam (médias, acumulados): sem
+// total no topo nem na tabela. Rótulos são dados, então
 // entram sempre por textContent, nunca por innerHTML.
 (function () {
   'use strict';
@@ -12,8 +14,8 @@
   const PCT = new Intl.NumberFormat('pt-BR', { style: 'percent', maximumFractionDigits: 1 });
   const NUM = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 2 });
   const COMPACTO = new Intl.NumberFormat('pt-BR', { notation: 'compact', maximumFractionDigits: 1 });
-  const NOME_DO_GRUPO = { categoria: 'Categoria', mes: 'Mês', dia: 'Dia' };
-  const FORMAS = ['barras_horizontais', 'colunas', 'participacao', 'tabela'];
+  const NOME_DO_GRUPO = { categoria: 'Categoria', mes: 'Mês', dia: 'Dia', dia_da_semana: 'Dia da semana' };
+  const FORMAS = ['barras_horizontais', 'colunas', 'linhas', 'participacao', 'tabela'];
   const DEMAIS = 'Demais categorias';
   const NS = 'http://www.w3.org/2000/svg';
   const ALTURA_COLUNAS = 220;
@@ -36,15 +38,22 @@
   }
 
   // O servidor já validou; isto só impede um desenho torto se algo vier fora do combinado.
+  // Linhas aceitam até 3 séries e buracos (null: o resto do mês em curso).
   function valido(g) {
     const n = Array.isArray(g?.rotulos) ? g.rotulos.length : 0;
+    const linhas = g?.forma === 'linhas';
+    const maxSeries = linhas ? 3 : 2;
     return n > 0 && n <= 92
       && FORMAS.includes(g.forma)
       && Array.isArray(g.rotulos_longos) && g.rotulos_longos.length === n
-      && Array.isArray(g.series) && g.series.length >= 1 && g.series.length <= 2
+      && Array.isArray(g.series) && g.series.length >= 1 && g.series.length <= maxSeries
       && g.series.every((s) => Array.isArray(s.valores) && s.valores.length === n
-        && s.valores.every((v) => Number.isFinite(v) && v >= 0));
+        && s.valores.every((v) => (linhas && v === null) || (Number.isFinite(v) && v >= 0)))
+      && (!linhas || g.series.some((s) => s.valores.some((v) => v !== null)));
   }
+
+  const somavel = (g) => g.soma !== false;
+  const ultimoValor = (valores) => [...valores].reverse().find((v) => v !== null) ?? 0;
 
   // Cor de cada parte (participação), pela posição.
   // "Demais categorias" fica cinza: é resto, não uma categoria.
@@ -55,7 +64,8 @@
   // Cor de cada série (barras e colunas): segue o que ela é, não a posição.
   // Entradas são sempre verdes e saídas sempre laranja, sozinhas ou juntas,
   // no chat e no painel.
-  const COR_DA_SERIE = { entradas: 1, saidas: 2 };
+  // A referência (o mesmo gasto no mês anterior) é cinza e tracejada.
+  const COR_DA_SERIE = { entradas: 1, saidas: 2, saidas_anterior: 'demais' };
   function corDaSerie(g, j) {
     return `grafico__cor--${COR_DA_SERIE[g.series[j]?.chave] ?? j + 1}`;
   }
@@ -94,6 +104,11 @@
   }
 
   function linhasDaDica(g, i) {
+    if (g.forma === 'linhas') {
+      return g.series
+        .map((s, j) => (s.valores[i] === null ? null : { valor: BRL.format(s.valores[i]), nome: s.nome, cor: corDaSerie(g, j) }))
+        .filter(Boolean);
+    }
     if (g.series.length === 1) {
       const valor = g.series[0].valores[i];
       const total = soma(g.series[0].valores);
@@ -105,7 +120,9 @@
   }
 
   function textoFalado(g, i) {
-    const partes = g.series.map((s) => `${g.series.length > 1 ? `${s.nome} ` : ''}${BRL.format(s.valores[i])}`);
+    const partes = g.series
+      .filter((s) => s.valores[i] !== null)
+      .map((s) => `${g.series.length > 1 ? `${s.nome} ` : ''}${BRL.format(s.valores[i])}`);
     return `${g.rotulos_longos[i]}: ${partes.join(', ')}`;
   }
 
@@ -318,6 +335,187 @@
     return area;
   }
 
+  /* ------------------------------------------------ linhas (acumulado dia a dia) */
+  // Linhas de 2px, sem ponto em cada dia: um ponto no fim de cada série, e a
+  // guia vertical com os valores do dia ao passar o mouse ou usar as setas.
+  function linhas(g, dica, anunciar) {
+    const area = no('div', 'colunas linhas');
+    area.tabIndex = 0;
+    area.setAttribute('role', 'group');
+    area.setAttribute('aria-label', `${g.titulo}. Use as setas para ouvir cada dia; todos estão em “Ver tabela”.`);
+
+    const n = g.rotulos.length;
+    const maior = Math.max(0, ...g.series.flatMap((s) => s.valores.filter((v) => v !== null)));
+    const { topo, marcas } = escalaBonita(maior);
+    const compacto = topo >= 10000;
+    const marcaY = (v) => `R$ ${compacto ? COMPACTO.format(v) : NUM.format(v)}`;
+    // Ao focar, começa no último dia com valor da primeira série (hoje, no mês em curso).
+    const inicial = Math.max(0, g.series[0].valores.length - 1 - [...g.series[0].valores].reverse().findIndex((v) => v !== null));
+
+    let largura = 0;
+    let primeiraVez = true;
+    let ativo = -1;
+    let geo = null;
+    let guia = null;
+    let pontos = [];
+
+    function desenhar() {
+      const w = Math.floor(area.clientWidth);
+      if (!w || w === largura) return;
+      largura = w;
+      const h = ALTURA_COLUNAS;
+      const esquerda = Math.ceil(Math.max(...marcas.map((v) => medir(marcaY(v))))) + 10;
+      const direita = 8;
+      const topoArea = 14;
+      const base = h - 24;
+      const altura = base - topoArea;
+      const passo = n > 1 ? (w - esquerda - direita) / (n - 1) : 0;
+      const x = (i) => (n > 1 ? esquerda + passo * i : (esquerda + w - direita) / 2);
+      const y = (v) => base - (v / topo) * altura;
+      geo = { esquerda, passo, x, y, topoArea, base };
+
+      const desenho = noSvg('svg', { width: w, height: h, viewBox: `0 0 ${w} ${h}`, 'aria-hidden': 'true', focusable: 'false' });
+      desenho.classList.add('colunas__svg');
+
+      for (const v of marcas) {
+        const yy = Math.round(y(v)) + 0.5;
+        desenho.appendChild(noSvg('line', { class: v === 0 ? 'colunas__base' : 'colunas__grade', x1: esquerda, x2: w, y1: yy, y2: yy }));
+        const rotulo = noSvg('text', { class: 'colunas__marca', x: esquerda - 8, y: yy + 4, 'text-anchor': 'end' });
+        rotulo.textContent = marcaY(v);
+        desenho.appendChild(rotulo);
+      }
+
+      guia = noSvg('line', { class: 'linhas__guia', x1: 0, x2: 0, y1: topoArea, y2: base });
+      guia.style.opacity = '0';
+      desenho.appendChild(guia);
+
+      // A referência vai por baixo; as séries do mês por cima.
+      const ordem = g.series.map((s, j) => j).sort((a, b) => Number(!!g.series[b].referencia) - Number(!!g.series[a].referencia));
+      for (const j of ordem) {
+        const serie = g.series[j];
+        let d = '';
+        let aberto = false;
+        serie.valores.forEach((v, i) => {
+          if (v === null) { aberto = false; return; }
+          d += `${aberto ? 'L' : 'M'}${x(i).toFixed(1)},${y(v).toFixed(1)}`;
+          aberto = true;
+        });
+        if (!d) continue;
+        const caminho = noSvg('path', { d });
+        caminho.classList.add('linhas__linha', corDaSerie(g, j));
+        if (serie.referencia) caminho.classList.add('linhas__linha--ref');
+        else if (primeiraVez && !reduzirMovimento()) {
+          caminho.setAttribute('pathLength', '1');
+          caminho.classList.add('is-entrando');
+        }
+        desenho.appendChild(caminho);
+        if (!serie.referencia) {
+          const fim = serie.valores.length - 1 - [...serie.valores].reverse().findIndex((v) => v !== null);
+          const ponto = noSvg('circle', { cx: x(fim), cy: y(serie.valores[fim]), r: 3.5 });
+          ponto.classList.add('linhas__fim', corDaSerie(g, j));
+          desenho.appendChild(ponto);
+        }
+      }
+
+      pontos = g.series.map((serie, j) => {
+        const ponto = noSvg('circle', { r: 4.5, cx: 0, cy: 0 });
+        ponto.classList.add('linhas__ponto', corDaSerie(g, j));
+        ponto.style.opacity = '0';
+        desenho.appendChild(ponto);
+        return ponto;
+      });
+
+      // Rótulos do eixo X: só os que cabem lado a lado. Os das pontas se
+      // alinham à borda e ficam mais largos de um lado, então cada rótulo
+      // também confere se não encosta no anterior. O último ponto sempre
+      // ganha rótulo: se não couber, sai o que vinha antes dele.
+      const maiorRotulo = Math.max(...g.rotulos.map((r) => medir(r)));
+      const pular = Math.max(1, Math.ceil((maiorRotulo + 12) / Math.max(passo, 1)));
+      const indices = [];
+      for (let i = 0; i < n; i += pular) indices.push(i);
+      if (indices[indices.length - 1] !== n - 1) indices.push(n - 1);
+      const postos = [];
+      indices.forEach((i, k) => {
+        const largura = medir(g.rotulos[i]);
+        let ancora = 'middle';
+        let inicio = x(i) - largura / 2;
+        if (inicio < esquerda - 4) { ancora = 'start'; inicio = x(i); }
+        if (x(i) + largura / 2 > w) { ancora = 'end'; inicio = w - largura; }
+        const ultimo = k === indices.length - 1;
+        while (postos.length && inicio < postos[postos.length - 1].fim + 8) {
+          if (!ultimo || postos.length === 1) return;
+          postos.pop();
+        }
+        postos.push({ i, ancora, fim: inicio + largura });
+      });
+      postos.forEach(({ i, ancora }) => {
+        const texto = noSvg('text', { class: 'colunas__rotulo', x: ancora === 'end' ? w : x(i), y: h - 6, 'text-anchor': ancora });
+        texto.textContent = g.rotulos[i];
+        desenho.appendChild(texto);
+      });
+
+      area.replaceChildren(desenho);
+      primeiraVez = false;
+      if (ativo >= 0) mostrar(ativo, false);
+    }
+
+    function mostrar(i, falar = true) {
+      if (!geo || !guia) return;
+      ativo = i;
+      const xx = geo.x(i);
+      guia.setAttribute('x1', String(xx));
+      guia.setAttribute('x2', String(xx));
+      guia.style.opacity = '1';
+      let topoDosPontos = geo.base;
+      g.series.forEach((serie, j) => {
+        const v = serie.valores[i];
+        const ponto = pontos[j];
+        if (v === null) { ponto.style.opacity = '0'; return; }
+        ponto.setAttribute('cx', String(xx));
+        ponto.setAttribute('cy', String(geo.y(v)));
+        ponto.style.opacity = '1';
+        topoDosPontos = Math.min(topoDosPontos, geo.y(v));
+      });
+      const caixa = area.getBoundingClientRect();
+      const alvo = {
+        getBoundingClientRect: () => ({ left: caixa.left + xx - 1, width: 2, top: caixa.top + topoDosPontos, bottom: caixa.top + topoDosPontos }),
+      };
+      dica.mostrar(g.rotulos_longos[i], linhasDaDica(g, i), alvo);
+      if (falar) anunciar(textoFalado(g, i));
+    }
+
+    function esconder() {
+      if (guia) guia.style.opacity = '0';
+      pontos.forEach((p) => { p.style.opacity = '0'; });
+      dica.esconder();
+    }
+
+    area.addEventListener('pointermove', (evento) => {
+      if (!geo) return;
+      const px = evento.clientX - area.getBoundingClientRect().left;
+      const i = n > 1 ? Math.round((px - geo.esquerda) / geo.passo) : 0;
+      if (i < 0 || i >= n) { esconder(); ativo = -1; return; }
+      if (i !== ativo) mostrar(i, false);
+    });
+    area.addEventListener('pointerleave', () => { if (document.activeElement !== area) { esconder(); ativo = -1; } });
+    area.addEventListener('focus', () => mostrar(ativo >= 0 ? ativo : inicial));
+    area.addEventListener('blur', () => { esconder(); ativo = -1; });
+    area.addEventListener('keydown', (evento) => {
+      const passos = { ArrowRight: 1, ArrowLeft: -1, Home: -n, End: n };
+      if (!(evento.key in passos)) return;
+      evento.preventDefault();
+      mostrar(Math.max(0, Math.min(n - 1, (ativo < 0 ? inicial : ativo) + passos[evento.key])));
+    });
+
+    let agendado = false;
+    new ResizeObserver(() => {
+      if (agendado) return;
+      agendado = true;
+      requestAnimationFrame(() => { agendado = false; desenhar(); });
+    }).observe(area);
+    return area;
+  }
+
   /* ------------------------------------------------ participação ("pizza" pedida) */
   // Uma barra alta dividida em partes, com a fatia de cada uma escrita
   // dentro quando cabe; a legenda dá nome e valor. Compara melhor que pizza.
@@ -384,15 +582,21 @@
 
     const corpo = t.appendChild(no('tbody'));
     g.rotulos_longos.forEach((rotulo, i) => {
+      // No acumulado, o resto do mês em curso fica fora da tabela.
+      if (g.forma === 'linhas' && g.series.every((s) => s.valores[i] === null)) return;
       const linha = no('tr');
       const th = no('th', null, rotulo);
       th.setAttribute('scope', 'row');
       linha.appendChild(th);
-      g.series.forEach((s) => linha.appendChild(no('td', 'num', BRL.format(s.valores[i]))));
+      g.series.forEach((s) => linha.appendChild(no('td', 'num', s.valores[i] === null ? '—' : BRL.format(s.valores[i]))));
       if (fatia) linha.appendChild(no('td', 'num', totais[0] ? PCT.format(g.series[0].valores[i] / totais[0]) : '—'));
       corpo.appendChild(linha);
     });
 
+    if (!somavel(g)) {
+      envoltorio.appendChild(t);
+      return envoltorio;
+    }
     const pe = no('tr');
     const th = no('th', null, 'Total');
     th.setAttribute('scope', 'row');
@@ -423,17 +627,21 @@
     topo.appendChild(textos);
 
     // Uma série: o total ao lado do título. Duas: a legenda, com o total de cada uma.
-    if (g.series.length === 1) {
-      const total = no('div', 'grafico__total');
-      total.append(no('span', 'grafico__total-rotulo', 'Total'), no('span', 'grafico__total-valor', BRL.format(soma(g.series[0].valores))));
-      topo.appendChild(total);
+    // Linhas: a legenda leva o último valor de cada uma (onde o acumulado chegou).
+    if (g.series.length === 1 && g.forma !== 'linhas') {
+      if (somavel(g)) {
+        const total = no('div', 'grafico__total');
+        total.append(no('span', 'grafico__total-rotulo', 'Total'), no('span', 'grafico__total-valor', BRL.format(soma(g.series[0].valores))));
+        topo.appendChild(total);
+      }
     } else {
       const legenda = no('ul', 'grafico__legenda');
       g.series.forEach((s, j) => {
         const item = no('li', 'grafico__legenda-item');
-        item.appendChild(no('span', `grafico__amostra ${corDaSerie(g, j)}`));
+        item.appendChild(no('span', `grafico__amostra ${corDaSerie(g, j)}${s.referencia ? ' grafico__amostra--ref' : ''}`));
         item.appendChild(no('span', 'grafico__legenda-nome', s.nome));
-        item.appendChild(no('span', 'grafico__legenda-valor', BRL.format(soma(s.valores))));
+        const valor = g.forma === 'linhas' ? ultimoValor(s.valores) : soma(s.valores);
+        item.appendChild(no('span', 'grafico__legenda-valor', BRL.format(valor)));
         legenda.appendChild(item);
       });
       topo.appendChild(legenda);
@@ -448,6 +656,7 @@
     const desenhos = {
       barras_horizontais: () => barrasHorizontais(g, dica),
       colunas: () => colunas(g, dica, anunciar),
+      linhas: () => linhas(g, dica, anunciar),
       participacao: () => participacao(g, dica, anunciar),
     };
     const vista = desenhos[g.forma] ? no('div', 'grafico__vista') : null;

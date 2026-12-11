@@ -114,6 +114,7 @@
     desenharGastos(d);
     desenharRecentes(d);
     desenharGraficos(d);
+    desenharAnalises(d);
     // as barras crescem de novo a cada mês que chega
     painel.classList.remove('is-entrando');
     void painel.offsetWidth;
@@ -531,7 +532,16 @@
     });
   }
 
+  // "extrato.html?de=...&ate=..." do mês inteiro, com filtros extras opcionais.
+  function linkDoExtrato(d, extras = {}) {
+    const [ano, mes] = d.mes.split('-').map(Number);
+    const ultimo = new Date(ano, mes, 0).getDate();
+    const params = new URLSearchParams({ de: `${d.mes}-01`, ate: `${d.mes}-${String(ultimo).padStart(2, '0')}`, ...extras });
+    return `extrato.html?${params}`;
+  }
+
   function desenharRecentes(d) {
+    $('ver-extrato').href = linkDoExtrato(d);
     const lista = $('recentes');
     lista.innerHTML = '';
     lista.parentElement.querySelector('.bloco__vazio')?.remove();
@@ -575,6 +585,196 @@
       'Os gastos de cada dia aparecem aqui quando houver gastos em pelo menos dois dias do mês.'));
     mes.replaceChildren(porMes || cartaoVazio('Entradas e saídas por mês',
       'A evolução aparece aqui quando houver lançamentos em pelo menos dois meses.'));
+  }
+
+  /* ---- análises do mês ---- */
+  function vazioSimples(lista, texto) {
+    const p = no('p', 'bloco__vazio', texto);
+    lista.after(p);
+  }
+
+  function limparLista(id) {
+    const lista = $(id);
+    lista.innerHTML = '';
+    lista.parentElement.querySelector('.bloco__vazio')?.remove();
+    return lista;
+  }
+
+  function desenharAnalises(d) {
+    const a = d.analises;
+    const secao = document.querySelector('.analises');
+    secao.hidden = !a;
+    if (!a) return;
+    $('analises-sub').textContent = `Como o dinheiro se moveu em ${d.rotulo}: de onde veio, para onde foi e como ${d.atual ? 'o mês está' : 'o mês ficou'} perto dos anteriores.`;
+
+    const fluxo = a.fluxo && window.Graficos?.criar(a.fluxo);
+    $('grafico-fluxo').replaceChildren(fluxo || cartaoVazio('Entradas e saídas acumuladas',
+      'Mostra, dia a dia, quanto já entrou e quanto já saiu no mês. Aparece quando houver lançamentos no mês.'));
+    const semana = a.dia_da_semana && window.Graficos?.criar(a.dia_da_semana);
+    $('grafico-semana').replaceChildren(semana || cartaoVazio('Gasto médio por dia da semana',
+      'Aparece quando houver gastos em pelo menos dois dias da semana diferentes.'));
+
+    desenharOrigens(d, a.origens);
+    desenharRepetidos(d, a.repetidos);
+    desenharFaixas(d, a.faixas);
+    desenharMesAMes(d, a.mes_a_mes);
+  }
+
+  function desenharOrigens(d, o) {
+    const lista = limparLista('origens');
+    const demais = $('origens-demais');
+    demais.hidden = true;
+    $('origens-sub').textContent = o.quantidade ? `${BRL.format(o.total)} em ${plural(o.quantidade, 'entrada', 'entradas')}` : '';
+    if (!o.itens.length) {
+      vazioSimples(lista, d.atual ? 'Nenhuma entrada registrada neste mês ainda. Conte ao assessor quando receber, por exemplo: “recebi meu salário de 2.500”.'
+        : `Nenhuma entrada registrada em ${d.nome_do_mes}.`);
+      return;
+    }
+    o.itens.forEach((e) => {
+      const item = no('li', 'gasto origem');
+      const icone = comIcone('arrow-down-left', 'gasto__posicao origem__icone');
+      icone.setAttribute('aria-hidden', 'true');
+      const textos = no('span', 'gasto__textos');
+      textos.append(no('span', 'gasto__nome', e.descricao), no('span', 'gasto__meta', `${e.categoria} · ${diaCurto(e.dia)}`));
+      const lado = no('span', 'gasto__lado');
+      lado.append(no('span', 'gasto__valor origem__valor', BRL.format(e.valor)),
+        no('span', 'gasto__parte', `${PCT.format(e.parte)} das entradas`));
+      item.append(icone, textos, lado);
+      lista.appendChild(item);
+    });
+    if (o.demais) {
+      demais.textContent = `E mais ${plural(o.demais.quantidade, 'entrada', 'entradas')}, somando ${BRL.format(o.demais.valor)}.`;
+      demais.hidden = false;
+    }
+  }
+
+  function desenharRepetidos(d, repetidos) {
+    const lista = limparLista('repetidos');
+    $('repetidos-dica').hidden = !repetidos.length;
+    const total = repetidos.reduce((n, r) => n + r.total, 0);
+    $('repetidos-sub').textContent = repetidos.length
+      ? `${BRL.format(total)}${d.saidas > 0 ? ` · ${PCT.format(total / d.saidas)} dos gastos` : ''}`
+      : '';
+    if (!repetidos.length) {
+      vazioSimples(lista, `Nenhum gasto se repetiu ${d.atual ? 'neste mês ainda' : `em ${d.nome_do_mes}`}. Quando a mesma descrição aparecer duas vezes ou mais (Uber, lanche, delivery), ela entra aqui.`);
+      return;
+    }
+    repetidos.forEach((r, i) => {
+      const item = no('li', 'repetido');
+      const link = no('a', 'gasto repetido__linha');
+      link.href = linkDoExtrato(d, { busca: r.nome, tipo: 'saidas' });
+      link.setAttribute('aria-label', `${r.nome}: ${r.vezes} vezes, ${BRL.format(r.total)} no total, média de ${BRL.format(r.media)}. Ver no extrato.`);
+      const posicao = no('span', 'gasto__posicao', `${r.vezes}x`);
+      posicao.setAttribute('aria-hidden', 'true');
+      const textos = no('span', 'gasto__textos');
+      const meta = no('span', 'gasto__meta', `${r.categoria} · média de ${BRL.format(r.media)}`);
+      meta.title = `Última vez em ${diaCurto(r.ultimo)}`;
+      textos.append(no('span', 'gasto__nome', r.nome), meta);
+      const lado = no('span', 'gasto__lado');
+      lado.append(no('span', 'gasto__valor', BRL.format(r.total)),
+        no('span', 'gasto__parte', d.saidas > 0 ? `${PCT.format(r.total / d.saidas)} do mês` : ''));
+      link.append(posicao, textos, lado);
+      item.style.setProperty('--i', String(i));
+      item.appendChild(link);
+      lista.appendChild(item);
+    });
+  }
+
+  function desenharFaixas(d, faixas) {
+    const lista = limparLista('faixas');
+    const resumo = $('faixas-resumo');
+    resumo.hidden = true;
+    const quantidade = faixas.reduce((n, f) => n + f.quantidade, 0);
+    $('faixas-sub').textContent = quantidade ? plural(quantidade, 'gasto', 'gastos') : '';
+    if (!quantidade) {
+      vazioSimples(lista, `Sem gastos ${d.atual ? 'neste mês ainda' : `em ${d.nome_do_mes}`}. Aqui aparece quanto foi em compras pequenas, médias e grandes.`);
+      return;
+    }
+    // O recado: quanto as compras pequenas (até R$ 50) somam no mês.
+    const pequenos = faixas.filter((f) => f.ate !== null && f.ate <= 50);
+    const nPequenos = pequenos.reduce((n, f) => n + f.quantidade, 0);
+    if (nPequenos) {
+      const valor = pequenos.reduce((n, f) => n + f.valor, 0);
+      resumo.innerHTML = '';
+      resumo.append('Gastos de até R$ 50 foram ', no('strong', null, `${nPequenos} de ${quantidade}`),
+        ' e somaram ', no('strong', null, BRL.format(valor)), ` (${PCT.format(d.saidas > 0 ? valor / d.saidas : 0)} do mês).`);
+      resumo.hidden = false;
+    }
+    const maior = Math.max(...faixas.map((f) => f.valor)) || 1;
+    faixas.forEach((f, i) => {
+      const item = no('li', `faixa${f.quantidade ? '' : ' is-vazia'}`);
+      item.setAttribute('aria-label', `${f.rotulo}: ${plural(f.quantidade, 'gasto', 'gastos')}, ${BRL.format(f.valor)}, ${PCT.format(f.parte)} do total`);
+      const trilho = no('span', 'categoria__trilho');
+      trilho.setAttribute('aria-hidden', 'true');
+      const barra = no('span', 'categoria__barra');
+      barra.style.setProperty('--v', String(f.valor / maior));
+      barra.style.setProperty('--i', String(i));
+      trilho.appendChild(barra);
+      const valor = no('span', 'faixa__valor', BRL.format(f.valor));
+      valor.setAttribute('aria-hidden', 'true');
+      const nome = no('span', 'faixa__nome', f.rotulo);
+      nome.setAttribute('aria-hidden', 'true');
+      const meta = no('span', 'faixa__meta', f.quantidade ? `${plural(f.quantidade, 'gasto', 'gastos')} · ${PCT.format(f.parte)}` : 'nenhum');
+      meta.setAttribute('aria-hidden', 'true');
+      item.append(nome, valor, trilho, meta);
+      lista.appendChild(item);
+    });
+  }
+
+  function desenharMesAMes(d, m) {
+    const caixa = $('meses');
+    caixa.innerHTML = '';
+    const linhas = m.linhas.filter((l) => l.lancamentos > 0 || l.mes === d.mes);
+    $('meses-sub').textContent = linhas.length > 1 ? `últimos ${linhas.length} meses` : '';
+    if (linhas.length < 2) {
+      caixa.append(no('p', 'bloco__vazio', 'A comparação aparece quando houver lançamentos em pelo menos dois meses.'));
+      return;
+    }
+    const tabela = no('table', 'meses__tabela');
+    tabela.appendChild(no('caption', 'sr-only', `Entradas, saídas e o que sobrou em cada mês, até ${d.rotulo}`));
+    const cabeca = no('tr');
+    ['Mês', 'Entradas', 'Saídas', 'Sobrou', 'Guardado'].forEach((t, i) => {
+      const th = no('th', i ? 'num' : null, t);
+      th.setAttribute('scope', 'col');
+      if (t === 'Guardado') th.title = 'Quanto das entradas sobrou no mês';
+      cabeca.appendChild(th);
+    });
+    tabela.appendChild(no('thead')).appendChild(cabeca);
+    const corpo = tabela.appendChild(no('tbody'));
+    const celulasDeValores = (linha, l) => {
+      linha.append(no('td', 'num meses__entradas', BRL.format(l.entradas)), no('td', 'num', BRL.format(l.saidas)));
+      const sobrou = no('td', `num${l.sobrou < 0 ? ' is-negativo' : ''}`, `${l.sobrou < 0 ? '−' : ''}${BRL.format(Math.abs(l.sobrou))}`);
+      linha.append(sobrou, no('td', 'num', l.taxa == null ? '—' : PCT.format(l.taxa)));
+    };
+    linhas.forEach((l) => {
+      const linha = no('tr', l.mes === d.mes ? 'is-atual' : null);
+      const th = no('th');
+      th.setAttribute('scope', 'row');
+      if (l.mes === d.mes) {
+        th.append(no('span', null, l.rotulo));
+      } else {
+        const botao = no('button', 'meses__ir', l.rotulo);
+        botao.type = 'button';
+        botao.title = `Abrir o painel de ${l.rotulo}`;
+        botao.addEventListener('click', () => carregar(l.mes));
+        th.append(botao);
+      }
+      if (l.parcial) th.append(no('span', 'meses__nota', ' até hoje'));
+      linha.appendChild(th);
+      celulasDeValores(linha, l);
+      corpo.appendChild(linha);
+    });
+    if (m.media) {
+      const pe = no('tr');
+      const th = no('th', null, `Média (${plural(m.media.meses, 'mês fechado', 'meses fechados')})`);
+      th.setAttribute('scope', 'row');
+      pe.appendChild(th);
+      celulasDeValores(pe, m.media);
+      tabela.appendChild(no('tfoot')).appendChild(pe);
+    }
+    const rolagem = no('div', 'meses__rolagem');
+    rolagem.appendChild(tabela);
+    caixa.appendChild(rolagem);
   }
 
   /* ------------------------------------------------ eventos */
