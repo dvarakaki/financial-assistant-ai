@@ -26,6 +26,29 @@ def conversar(requisicao: ChatRequest) -> ChatResponse:
     return ChatResponse(resposta=resposta, graficos=ao_vivo.graficos)
 
 
+_ERRO_INTERNO = "Tive um erro interno ao responder. Tente de novo."
+_SEM_COTA = (
+    "Os modelos de IA gratuitos que o assessor usa atingiram o limite de uso por agora, "
+    "então não consegui responder. Se a mensagem era um lançamento, ele não foi gravado. "
+    "Tente de novo daqui a pouco."
+)
+
+
+def _sem_cota(exc: BaseException) -> bool:
+    """O erro (ou a causa dele) é limite de uso do provedor: 429 do Groq,
+    RESOURCE_EXHAUSTED do Gemini."""
+    vistos = set()
+    while exc is not None and id(exc) not in vistos:
+        vistos.add(id(exc))
+        if getattr(exc, "status_code", None) == 429 or "RateLimit" in type(exc).__name__:
+            return True
+        texto = str(exc)
+        if "rate_limit_exceeded" in texto or "RESOURCE_EXHAUSTED" in texto:
+            return True
+        exc = exc.__cause__ or exc.__context__
+    return False
+
+
 # Sem evento por este tempo, vai uma linha em branco: sinal de vida para o
 # navegador e para proxies que fecham conexão parada (Render, túneis).
 _PING_SEGUNDOS = 8
@@ -54,7 +77,7 @@ def _eventos(requisicao: ChatRequest):
             fila.put({"type": "fim", "status": ao_vivo.desfecho})
         except Exception as exc:  # depois do 200, o erro só pode virar evento
             print(f"[chat/stream] o fluxo falhou: {type(exc).__name__}: {exc}")
-            fila.put({"type": "erro", "mensagem": "Tive um erro interno ao responder. Tente de novo."})
+            fila.put({"type": "erro", "mensagem": _SEM_COTA if _sem_cota(exc) else _ERRO_INTERNO})
         finally:
             fila.put(_FIM_DO_STREAM)
 

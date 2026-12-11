@@ -38,15 +38,41 @@ MODELOS= {
 llm_gemini = MODELOS["gemini"]
 llm_groq   = MODELOS["groq"]
 
-# Se o gemini falhar , o GroqAssume
-llm_especialista = MODELOS["gemini"].with_fallbacks([MODELOS["groq"]])
+# --- Reservas no Groq ------------------------------------------------------
+# A cota gratuita do Groq é por modelo: 200 mil tokens por dia para o qwen.
+# Cada mensagem gasta uns 4.500 dele (roteador, orquestrador, guardrails);
+# num dia de uso ele acabava, e toda mensagem seguinte morria no roteador com
+# "erro interno". Os gpt-oss têm cota própria e assumem quando o qwen recusa.
+# reasoning_effort "low": o raciocínio deles vem à parte (reasoning_content),
+# fora do texto da resposta.
+def _reserva_groq(modelo: str) -> ChatGroq:
+    return ChatGroq(api_key=GROQ_API_KEY,
+                    model=modelo,
+                    temperature=0,
+                    reasoning_effort="low",
+                    max_tokens=1024,
+                    max_retries=0)
+
+
+RESERVAS_GROQ = [_reserva_groq("openai/gpt-oss-120b"), _reserva_groq("openai/gpt-oss-20b")]
+
+# Se o gemini falhar, o Groq assume; sem cota no qwen, os gpt-oss.
+llm_especialista = MODELOS["gemini"].with_fallbacks([MODELOS["groq"], *RESERVAS_GROQ])
 
 # --- Modelo rápido para tarefas de classificação (roteador, orquestrador) ------
-llm_rapido = ChatGroq(
+llm_rapido_principal = ChatGroq(
     model="qwen/qwen3.8-27b",
     temperature=0.0,
     api_key=GROQ_API_KEY,
     reasoning_format="hidden",
     reasoning_effort="none",
     max_tokens=512,
+    # Sem repetir: com a cota do minuto ou do dia no fim, repetir só faria a
+    # pessoa esperar; a reserva responde na hora.
+    max_retries=0,
 )
+llm_rapido = llm_rapido_principal.with_fallbacks(RESERVAS_GROQ)
+
+# Os modelos de verdade, para app/observabilidade.py medir cada chamada (o
+# with_fallbacks não guarda callbacks próprios).
+MODELOS_MEDIDOS = (llm_gemini, llm_groq, llm_rapido_principal, *RESERVAS_GROQ)

@@ -47,6 +47,8 @@ _FUSO = ZoneInfo("America/Sao_Paulo")
 PRECO_POR_MILHAO: dict[str, tuple[float, float]] = {
     "gemini-3.6-flash":  (0.30, 2.50),
     "qwen/qwen3.8-27b":  (0.15, 0.60),
+    "openai/gpt-oss-120b": (0.15, 0.60),
+    "openai/gpt-oss-20b":  (0.075, 0.30),
 }
 # GEMINI_MODELO trocado no .env/Render herda o placeholder do Gemini.
 PRECO_POR_MILHAO.setdefault(GEMINI_MODELO, PRECO_POR_MILHAO["gemini-3.6-flash"])
@@ -247,13 +249,13 @@ coletor = ColetorChamadas()
 
 
 def ligar_coleta() -> None:
-    """Põe o coletor nos três modelos, uma vez por processo."""
+    """Põe o coletor em cada modelo (reservas incluídas), uma vez por processo."""
     global _ligado
     if _ligado:
         return
-    from app.llms import llm_gemini, llm_groq, llm_rapido
+    from app.llms import MODELOS_MEDIDOS
 
-    for modelo in (llm_gemini, llm_groq, llm_rapido):
+    for modelo in MODELOS_MEDIDOS:
         atuais = list(modelo.callbacks or [])
         if not any(isinstance(item, ColetorChamadas) for item in atuais):
             modelo.callbacks = [*atuais, coletor]
