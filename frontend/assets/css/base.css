@@ -459,6 +459,10 @@ svg { display: block; flex-shrink: 0; }
   border-right: 1px solid var(--border);
   overflow-y: auto;
 }
+/* Em telas baixas falta altura para tudo: só o histórico de conversas cede
+   espaço (.historico, abaixo). O resto mantém o tamanho e, se ainda faltar,
+   o menu rola. Sem isso o botão "Nova conversa" era espremido até ~20px. */
+.sidebar > * { flex-shrink: 0; }
 
 .sidebar__head {
   display: flex;
@@ -471,7 +475,7 @@ svg { display: block; flex-shrink: 0; }
 /* "Nova conversa": a ação principal da barra, mais alta e mais firme que os
    itens do menu logo abaixo, com um leve tom da marca. */
 .sidebar__nova {
-  --btn-h: 46px;
+  --btn-h: 48px;
   --icon: 18px;
   gap: 10px;
   border: 1.5px solid var(--brand-soft-border);
