@@ -45,6 +45,7 @@ from app.llms import llm_rapido
 from pymongo import MongoClient
 from qdrant_client import models
 from app.config import MONGODB_URI
+from app.escritas import nota_dos_registros
 from app.infra.vectorstore import qdrant, gerar_embedding, COLLECTION_MEMORIA
 
 _mongo      = MongoClient(MONGODB_URI)
@@ -133,11 +134,14 @@ def salvar_mensagem(
     user_id: str = "usuario_teste",
     rota: str | None = None,
     graficos: list[dict] | None = None,
+    registros: list[dict] | None = None,
 ) -> None:
     """Acrescenta uma mensagem à conversa. `em` guarda a hora para a tela do
     histórico; `rota` e `graficos` (só nas respostas do assessor) deixam a
     conversa reaberta igual à que a pessoa viu: o especialista consultado e os
-    gráficos aprovados pelo juiz."""
+    gráficos aprovados pelo juiz. `registros` são os lançamentos que a
+    resposta gravou (app/escritas.py): a tela não os mostra, mas
+    mensagens_recentes os entrega aos agentes no turno seguinte."""
     iniciar_sessao(session_id, user_id=user_id)
     doc_id = _doc_id_da_sessao(session_id)
 
@@ -147,6 +151,8 @@ def salvar_mensagem(
         mensagem["rota"] = rota
     if graficos:
         mensagem["graficos"] = graficos
+    if registros:
+        mensagem["registros"] = registros
 
     col_sessoes.update_one(
         {"_id": doc_id},
@@ -176,6 +182,8 @@ def mensagens_recentes(
 
     `limite` conta mensagens (8 = as últimas 4 trocas). Mensagens longas são
     cortadas em `max_caracteres` para o contexto não crescer sem controle.
+    Respostas do assessor levam também "rota" (quem respondeu); os agentes
+    recebem só role e content (app/graph.py).
 
     Lê todos os documentos do session_id, não só o aberto: quem reabre uma
     conversa antiga pelo histórico e continua escrevendo espera que o
@@ -200,7 +208,15 @@ def mensagens_recentes(
             continue
         if len(conteudo) > max_caracteres:
             conteudo = conteudo[:max_caracteres].rstrip() + " […]"
-        historico.append({"role": papel, "content": conteudo})
+        # Os ids do que esta resposta gravou, depois do corte: é o que deixa
+        # "essa", "a última" ou "era entrada" acharem o lançamento certo.
+        nota = nota_dos_registros(msg.get("registros"))
+        if nota:
+            conteudo = f"{conteudo}\n{nota}"
+        item = {"role": papel, "content": conteudo}
+        if papel == "assistant" and msg.get("rota"):
+            item["rota"] = msg["rota"]
+        historico.append(item)
 
     # O corte pode começar numa resposta do assessor; o histórico sempre abre
     # com uma fala do usuário (alguns provedores de modelo exigem isso).

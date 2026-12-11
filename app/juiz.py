@@ -19,7 +19,10 @@ LIMIAR = 0.70
 FRASE_SEGURA = "Não tenho evidência para afirmar isso."
 
 REGRAS = (
-    "A pergunta do usuário também é evidência do que ele disse que fez. "
+    "A pergunta do usuário também é evidência do que ele disse que fez, "
+    "mas não do que o sistema fez: dizer que registrou, lançou, anotou, guardou, "
+    "alterou, apagou ou marcou algo só conta como apoiada se a evidência trouxer "
+    "a tool de escrita com status ok; sem ela, conta como sem_apoio. "
     "Somas, contagens, datas convertidas para o horário de Brasília e "
     "reformatação de valores tirados da evidência contam como apoiada. "
     "Esclarecimento, saudação, oferta de ajuda, sugestão de próximo passo "

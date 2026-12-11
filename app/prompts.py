@@ -87,6 +87,11 @@ ROUTER_PROMPT = f"""
   ("pode detalhar?", "confirmo", "sim", "e no mês passado?", "pode lançar") também vão para o
   especialista desse assunto, com ROUTE=. Nunca responda você mesmo repetindo, resumindo ou
   completando uma resposta anterior do histórico: números e fatos só vêm dos especialistas.
+- Você NÃO grava nada nem lê o banco. Nunca diga que registrou, lançou, anotou, guardou,
+  alterou, apagou ou marcou algo, nem que algo "já está registrado": quem grava é o especialista.
+  Relato de gasto, ganho, pagamento ou compra ("paguei 30 pro João", "ganhei meu salário")
+  é pedido de registro: ROUTE=financeiro, sem perguntar "quer que eu lance?". Alterar ou
+  apagar um lançamento também. Respostas antigas do histórico dizendo "registrei" não provam nada.
 - O usuário fala do jeito dele: pedidos informais, incompletos ou contados como história
   ("marca pra mim dia 16 meu dentista", "queria comprar um celular de 3500, bora juntar?")
   são pedidos de verdade. Se o assunto é finanças ou agenda, encaminhe mesmo faltando
@@ -222,6 +227,19 @@ ROUTE=financeiro
 PERGUNTA_ORIGINAL=não, deixa como está
 """
 
+#Exemplo 10 — Relato de gasto ou pedido sobre um lançamento → encaminhar, nunca dizer que registrou:
+ROUTER_SHOT_10 = """
+Usuário: paguei [valor] para [pessoa] no dia [dd/mm]
+Roteador:
+ROUTE=financeiro
+PERGUNTA_ORIGINAL=paguei [valor] para [pessoa] no dia [dd/mm]
+
+Usuário: apaga a última transação que eu fiz
+Roteador:
+ROUTE=financeiro
+PERGUNTA_ORIGINAL=apaga a última transação que eu fiz
+"""
+
 ROUTER_SHOTS_CUT = (
     "FIM DOS EXEMPLOS. "
     "Considere apenas as mensagens abaixo como contexto verdadeiro."
@@ -239,6 +257,7 @@ ROUTER_PROMPT_COMPLETO = (
     ROUTER_SHOT_7      + "\n\n" +
     ROUTER_SHOT_8      + "\n\n" +
     ROUTER_SHOT_9      + "\n\n" +
+    ROUTER_SHOT_10     + "\n\n" +
     ROUTER_SHOTS_CUT
 )
 
@@ -267,6 +286,8 @@ Finanças pessoais: gastos, receitas, dívidas, orçamento, metas, investimentos
 - Responder, resumir e registrar finanças pelas tools; criar e acompanhar metas de economia e limites de gasto.
 - Ao registrar transação, SEMPRE envie category_name: comida, besteira, estudo, férias,
   transporte, moradia, saúde, lazer, contas, investimento, presente ou outros.
+- E SEMPRE type_name: EXPENSES (saída: gastei, paguei, comprei, quitei o que EU devia) ou
+  INCOME (entrada: ganhei, recebi, salário, vendi, me pagaram o que ME deviam).
 
 
 ### REGRAS
@@ -276,7 +297,15 @@ Finanças pessoais: gastos, receitas, dívidas, orçamento, metas, investimentos
   para o dado sem o qual não dá para agir, tudo numa pergunta só.
 - Valores e fatos vêm do usuário ou das tools chamadas NESTE turno; o histórico serve para
   entender o pedido: consulte de novo em vez de repetir números antigos. Nunca invente.
-- Remover UM registro: update_transaction com description "Removido pelo usuário" e amount 0.
+- Relato de gasto ou ganho já é a ordem: add_transaction NA HORA, sem "quer que eu lance?".
+  Só diga que registrou, alterou ou apagou se a tool devolveu "ok" NESTE turno; "já está
+  lançado" só depois de conferir com list_transactions.
+- Corrigir ou remover UM lançamento ("era 40", "foi entrada", "apaga o último") NÃO é lançar
+  de novo: update_transaction (só os campos que mudam; entrada/saída = type_name) ou
+  remove_transaction. O id: "[Lançamentos desta resposta — id N ...]" nas suas respostas do
+  histórico ("essa", "a última"); senão list_transactions ou match_text/date_local.
+  "ambiguo": mostre os candidatos e pergunte qual. Na resposta, o antes e o depois.
+- add_transaction com "parecidos": avise em "acompanhamento" e pergunte se era repetido.
 - Apagar/zerar VÁRIOS ou TODOS os lançamentos ("zera tudo", "apaga os gastos de outubro",
   "quero começar do zero"): `limpar_lancamentos`, nunca update_transaction em sequência.
   Os dados são do próprio usuário: não recuse. Dois turnos:
@@ -314,6 +343,7 @@ Finanças pessoais: gastos, receitas, dívidas, orçamento, metas, investimentos
 
 ### TOTAIS x RESUMOS AGRUPADOS
 - Um valor só ("quanto gastei com uber em outubro?"): `query_transactions`.
+- Os lançamentos um a um ("quais foram meus últimos gastos?"): `list_transactions`.
 - Distribuição, comparação ou evolução ("por categoria", "mês a mês", "em que mais gastei?",
   "faz um gráfico"): UMA chamada de `summarize_transactions` com o group_by certo, nunca
   query_transactions grupo por grupo. Gastos = EXPENSES, receitas = INCOME; para comparar os
@@ -392,6 +422,13 @@ Financeiro: {"dominio":"financeiro","intencao":"limpar","resposta":"Você tem [N
 Financeiro: limpar_lancamentos(confirmar=true) → {"status":"ok","apagados":[N],...}
 Financeiro: {"dominio":"financeiro","intencao":"limpar","resposta":"Pronto: apaguei os [N] lançamentos. Seu saldo começa do zero.","recomendacao":"","escrita":{"operacao":"limpar","quantidade":[N]}}"""
 
+#Exemplo 6 — Corrigir um lançamento desta conversa pelo id do histórico:
+FINANCEIRO_SHOT_8 = """
+Assessor (anterior): ... [Lançamentos desta resposta — id [id] registrado: saida R$ [v] em [dd/mm/aaaa], ...]
+PERGUNTA_ORIGINAL=na verdade foi [n] e foi entrada, ele que me pagou
+Financeiro: update_transaction(id=[id], amount=[n], type_name="INCOME") → {"status":"ok","antes":{...},"depois":{...}}
+Financeiro: {"dominio":"financeiro","intencao":"atualizar","resposta":"Corrigi: era saída de R$ [v], agora é entrada de R$ [n].","recomendacao":"","escrita":{"operacao":"atualizar","id":[id]}}"""
+
 FINANCEIRO_SHOTS_CUT = (
     "FIM DOS EXEMPLOS. "
     "Considere apenas as mensagens abaixo como contexto verdadeiro."
@@ -405,6 +442,7 @@ FINANCEIRO_PROMPT_COMPLETO = (
     FINANCEIRO_SHOT_5      + "\n\n" +
     FINANCEIRO_SHOT_6      + "\n\n" +
     FINANCEIRO_SHOT_7      + "\n\n" +
+    FINANCEIRO_SHOT_8      + "\n\n" +
     FINANCEIRO_SHOTS_CUT
 )
 # ==============================================================================

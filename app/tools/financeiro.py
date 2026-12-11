@@ -10,6 +10,7 @@ from pydantic import BaseModel, Field
 
 # Leitura abre a própria conexão (get_conn). Escrita usa a transação do turno,
 # que só é confirmada depois do juiz — ver TransacaoTurno em app/infra/db.py.
+from app import lancamentos
 from app.infra.db import get_conn, transacao_do_turno
 from app.tools.limites import situacao_apos_gasto
 
@@ -35,17 +36,29 @@ class DailyBalanceArgs(BaseModel):
 # --- MAPEAMENTOS (ALIASES) ---
 
 alias_transaction = {
-    "INCOME": "INCOME", "ENTRADA": "INCOME", "SALARIO": "INCOME", "GANHEI": "INCOME", "RECEBA": "INCOME",
-    "ENTRADAS": "INCOME", "RECEITA": "INCOME", "RECEITAS": "INCOME",
+    "INCOME": "INCOME", "ENTRADA": "INCOME", "SALARIO": "INCOME", "SALÁRIO": "INCOME", "GANHEI": "INCOME",
+    "RECEBA": "INCOME", "ENTRADAS": "INCOME", "RECEITA": "INCOME", "RECEITAS": "INCOME", "GANHO": "INCOME",
+    "GANHOS": "INCOME", "RECEBI": "INCOME", "RECEBIDO": "INCOME", "RECEBIMENTO": "INCOME", "RENDA": "INCOME",
     "EXPENSE": "EXPENSES", "EXPENSES": "EXPENSES", "DESPESA": "EXPENSES", "PAGO": "EXPENSES", "COMPRA": "EXPENSES", "GASTO": "EXPENSES",
     "GASTOS": "EXPENSES", "DESPESAS": "EXPENSES", "SAIDA": "EXPENSES", "SAIDAS": "EXPENSES", "SAÍDA": "EXPENSES", "SAÍDAS": "EXPENSES",
-    "TRANSFER": "TRANSFER", "TRANSFERENCIA": "TRANSFER"
+    "GASTEI": "EXPENSES", "PAGUEI": "EXPENSES", "PAGAMENTO": "EXPENSES", "COMPREI": "EXPENSES",
+    "TRANSFER": "TRANSFER", "TRANSFERENCIA": "TRANSFER", "TRANSFERÊNCIA": "TRANSFER"
 }
 
 alias_category = {
     "comida": "comida", "besteira": "besteira", "estudo": "estudo", "férias": "férias", "transporte": "transporte",
     "moradia": "moradia", "saúde": "saúde", "lazer": "lazer", "contas": "contas",
-    "investimento": "investimento", "presente": "presente", "outros": "outros"
+    "investimento": "investimento", "presente": "presente", "outros": "outros",
+    # Sem acento e jeitos comuns de dizer a mesma categoria.
+    "ferias": "férias", "saude": "saúde", "alimentação": "comida", "alimentacao": "comida",
+    "mercado": "comida", "restaurante": "comida", "lanche": "comida", "delivery": "comida",
+    "uber": "transporte", "99": "transporte", "taxi": "transporte", "táxi": "transporte",
+    "ônibus": "transporte", "onibus": "transporte", "gasolina": "transporte", "combustível": "transporte",
+    "combustivel": "transporte", "aluguel": "moradia", "condomínio": "moradia", "condominio": "moradia",
+    "farmácia": "saúde", "farmacia": "saúde", "remédio": "saúde", "remedio": "saúde",
+    "conta": "contas", "luz": "contas", "água": "contas", "agua": "contas", "internet": "contas",
+    "curso": "estudo", "estudos": "estudo", "faculdade": "estudo", "presentes": "presente",
+    "investimentos": "investimento", "outro": "outros",
 }
 
 
@@ -94,6 +107,83 @@ def _local_date_filter_sql(field: str = "occurred_at") -> str:
     return f"(({field} AT TIME ZONE 'America/Sao_Paulo')::date = %s::date)"
 
 
+# --- UM LANÇAMENTO, NO FORMATO QUE O MODELO LÊ ---
+#
+# add, update, remove e list devolvem o lançamento sempre do mesmo jeito: dia
+# no horário de Brasília, tipo por extenso (entrada/saida). É o que o modelo
+# relata ao usuário, o que o juiz confere e o que app/escritas.py guarda no
+# histórico para "essa", "a última" ou "era entrada" acharem o registro certo.
+
+_SELECT_LANCAMENTO = """
+    SELECT t.id,
+           to_char(t.occurred_at AT TIME ZONE 'America/Sao_Paulo', 'YYYY-MM-DD HH24:MI') AS dia,
+           t.amount, tt.type, c.name AS categoria, t.description, t.payment_method, t.source_text
+    FROM transactions t
+    JOIN transaction_types tt ON tt.id = t.type
+    LEFT JOIN categories c ON c.id = t.category_id
+"""
+_TIPO_LEGIVEL = {"INCOME": "entrada", "EXPENSES": "saida", "TRANSFER": "transferencia"}
+_MAX_CANDIDATOS = 5
+
+
+def _lancamento(linha) -> dict:
+    """Linha do _SELECT_LANCAMENTO (tupla ou dict) -> dict para o modelo."""
+    valores = tuple(linha.values()) if isinstance(linha, dict) else tuple(linha)
+    id_, dia, valor, tipo, categoria, descricao, pagamento, texto = valores
+    return {
+        "id": id_,
+        "dia": dia,
+        "valor": float(valor),
+        "tipo": _TIPO_LEGIVEL.get(tipo, tipo),
+        "categoria": categoria,
+        "descricao": descricao,
+        "pagamento": pagamento,
+        "texto_original": texto,
+    }
+
+
+def _ler_lancamento(cur, id_: int) -> Optional[dict]:
+    cur.execute(_SELECT_LANCAMENTO + " WHERE t.id = %s;", (id_,))
+    linha = cur.fetchone()
+    return _lancamento(linha) if linha else None
+
+
+def _achar_lancamentos(cur, id_: Optional[int], match_text: Optional[str], date_local: Optional[str]) -> list:
+    """O lançamento pelo id ou, sem id, os que combinam com o texto e/ou o dia
+    (do registrado por último para o mais antigo, até _MAX_CANDIDATOS + 1)."""
+    if id_ is not None:
+        achado = _ler_lancamento(cur, int(id_))
+        return [achado] if achado else []
+    sql = _SELECT_LANCAMENTO + " WHERE t.amount <> 0"
+    params: List[object] = []
+    if match_text:
+        sql += " AND (t.description ILIKE %s OR t.source_text ILIKE %s OR c.name ILIKE %s)"
+        params.extend([f"%{match_text}%"] * 3)
+    if date_local:
+        sql += f" AND {_local_date_filter_sql('t.occurred_at')}"
+        params.append(date_local)
+    sql += " ORDER BY t.id DESC LIMIT %s;"
+    params.append(_MAX_CANDIDATOS + 1)
+    cur.execute(sql, params)
+    return [_lancamento(linha) for linha in cur.fetchall()]
+
+
+def _sem_alvo_unico(candidatos: list, verbo: str) -> Optional[dict]:
+    """Erro para devolver quando a busca não deu exatamente um lançamento."""
+    if not candidatos:
+        return {"status": "error", "message": (
+            f"Nenhum lançamento encontrado com esses dados; NADA foi {verbo}. "
+            "Use list_transactions para ver os últimos e achar o id.")}
+    if len(candidatos) > 1:
+        return {
+            "status": "ambiguo",
+            "message": (f"Mais de um lançamento combina; NADA foi {verbo}. Mostre estes ao "
+                        "usuário (valor, dia, descrição) e pergunte qual; depois chame de novo com o id."),
+            "candidatos": candidatos[:_MAX_CANDIDATOS],
+        }
+    return None
+
+
 # --- FERRAMENTAS (TOOLS) ---
 
 @tool("add_transaction", args_schema=AddTransactionArgs)
@@ -104,12 +194,18 @@ def add_transaction(
     description: Optional[str] = None, payment_method: Optional[str] = None,
     config: RunnableConfig = None,
 ) -> dict:
-    """Insere uma transação financeira no banco de dados Postgres."""
+    """Registra UM lançamento novo. Para corrigir um existente: update_transaction."""
+    # O sinal fica no tipo (entrada/saída), nunca no valor: -30 viraria saldo errado.
+    amount = round(abs(float(amount)), 2)
+    if amount == 0:
+        return {"status": "error", "message": "Valor zero: nada foi registrado. Pergunte o valor ao usuário."}
     try:
         with transacao_do_turno(config).escrita() as cur:
             resolved_type = _resolve_type_transaction(cur, type_id, type_name)
             if not resolved_type:
-                return {"status": "error", "message": "Tipo de transação inválido."}
+                return {"status": "error", "message": (
+                    "Tipo de transação inválido; nada foi registrado. "
+                    "Use type_name INCOME (entrada) ou EXPENSES (saída).")}
 
             resolved_cat = _resolve_type_category(cur, category_id, category_name)
 
@@ -123,11 +219,26 @@ def add_transaction(
                 cur.execute(sql, (amount, resolved_type, resolved_cat, description, payment_method, source_text))
 
             new_id, occurred = cur.fetchone()
+            lancamento = _ler_lancamento(cur, new_id)
+            # Mesmo tipo, valor e dia já registrados antes: pode ser o mesmo
+            # lançamento mandado de novo. O modelo avisa; quem decide é o usuário.
+            cur.execute(
+                _SELECT_LANCAMENTO + f"""
+                WHERE t.id <> %s AND t.type = %s AND t.amount = %s
+                  AND {_local_date_filter_sql('t.occurred_at')}
+                ORDER BY t.id DESC LIMIT 3;""",
+                (new_id, resolved_type, amount, occurred.astimezone(_FUSO).date().isoformat()),
+            )
+            parecidos = [_lancamento(linha) for linha in cur.fetchall()]
     except Exception as e:
         print(f"[financeiro] add_transaction falhou: {type(e).__name__}: {e}")
         return {"status": "error", "message": "Não foi possível registrar a transação no momento."}
 
-    resposta = {"status": "ok", "id": new_id, "occurred_at": str(occurred)}
+    resposta = {"status": "ok", "id": new_id, "lancamento": lancamento}
+    if parecidos:
+        resposta["parecidos"] = parecidos
+        resposta["aviso"] = ("Já existia lançamento com o mesmo tipo, valor e dia. Registrei mesmo assim; "
+                             "avise o usuário e pergunte se era repetido (se for, remove_transaction no novo).")
     # Gasto que mexe num limite (da categoria ou do total): a situação vai
     # junto, para o assessor avisar quanto do limite já foi. Num SAVEPOINT
     # separado: se a leitura falhar, o lançamento continua de pé.
@@ -170,6 +281,46 @@ def query_transactions(
         return {"status": "error", "message": "Não foi possível consultar as transações no momento."}
     return result
 
+class ListTransactionsArgs(BaseModel):
+    description: Optional[str] = Field(None, description="Busca por texto na descrição ou no texto original.")
+    transaction_type: Optional[str] = Field(None, description="Filtrar por: INCOME ou EXPENSES.")
+    date_from: Optional[str] = Field(None, description="Data inicial (YYYY-MM-DD).")
+    date_to: Optional[str] = Field(None, description="Data final (YYYY-MM-DD).")
+    limit: int = Field(10, ge=1, le=50, description="Quantos (1 a 50).")
+
+
+@tool("list_transactions", args_schema=ListTransactionsArgs)
+def list_transactions(
+    description: Optional[str] = None, transaction_type: Optional[str] = None,
+    date_from: Optional[str] = None, date_to: Optional[str] = None, limit: int = 10,
+) -> dict:
+    """Lançamentos um a um, com id, do último registrado ao mais antigo. Para achar o id
+    antes de corrigir ou remover e para "quais foram meus últimos gastos?"."""
+    # Os removidos antes da remove_transaction ficaram com valor 0 e não aparecem.
+    sql = _SELECT_LANCAMENTO + " WHERE t.amount <> 0"
+    params: list = []
+    if description:
+        sql += " AND (t.description ILIKE %s OR t.source_text ILIKE %s OR c.name ILIKE %s)"
+        params.extend([f"%{description}%"] * 3)
+    if transaction_type:
+        t = alias_transaction.get(transaction_type.strip().upper(), transaction_type.strip().upper())
+        sql += " AND tt.type = %s"
+        params.append(t)
+    if date_from:
+        sql += " AND (t.occurred_at AT TIME ZONE 'America/Sao_Paulo')::date >= %s::date"
+        params.append(date_from)
+    if date_to:
+        sql += " AND (t.occurred_at AT TIME ZONE 'America/Sao_Paulo')::date <= %s::date"
+        params.append(date_to)
+    sql += " ORDER BY t.id DESC LIMIT %s"
+    params.append(max(1, min(int(limit or 10), 50)))
+
+    linhas = _execute_select(sql, tuple(params))
+    if linhas is None:
+        return {"status": "error", "message": "Não foi possível consultar os lançamentos no momento."}
+    return {"status": "ok", "count": len(linhas), "lancamentos": [_lancamento(linha) for linha in linhas]}
+
+
 @tool("total_balance")
 def total_balance() -> dict:
     """Retorna o saldo total (INCOME - EXPENSES) em todo histórico, ignora TRANSFER."""
@@ -203,16 +354,21 @@ def daily_balance(date_local: str) -> dict:
     return {"date": date_local, "daily_balance": float(balance_val), "currency": "BRL"}
 
 
+_ID = "id do lançamento (prefira sempre)."
+_MATCH = "Sem id: texto da descrição, do texto original ou a categoria."
+_DIA = "Sem id: dia local (YYYY-MM-DD)."
+
+
 class UpdateTransactionArgs(BaseModel):
-    id: Optional[int] = Field(default=None, description="ID da transação. Sem id, busca por match_text + date_local.")
-    match_text: Optional[str] = Field(default=None, description="Texto para achar a transação sem id (descrição ou texto original).")
-    date_local: Optional[str] = Field(default=None, description="Dia local (YYYY-MM-DD) da transação, junto com match_text.")
-    amount: Optional[float] = Field(default=None, description="Novo valor.")
-    type_name: Optional[str] = Field(default=None, description="Novo tipo: INCOME | EXPENSES | TRANSFER.")
+    id: Optional[int] = Field(default=None, description=_ID)
+    match_text: Optional[str] = Field(default=None, description=_MATCH)
+    date_local: Optional[str] = Field(default=None, description=_DIA)
+    amount: Optional[float] = Field(default=None, description="Novo valor (positivo).")
+    type_name: Optional[str] = Field(default=None, description="Novo tipo: INCOME (entrada) | EXPENSES (saída) | TRANSFER.")
     category_name: Optional[str] = Field(default=None, description="Nova categoria (nome).")
     description: Optional[str] = Field(default=None, description="Nova descrição.")
     payment_method: Optional[str] = Field(default=None, description="Novo meio de pagamento.")
-    occurred_at: Optional[str] = Field(default=None, description="Novo timestamp ISO 8601 com o fuso de Brasília (-03:00), nunca Z. Dia sem hora informada: use 12:00 desse dia.")
+    occurred_at: Optional[str] = Field(default=None, description="Nova data, ISO 8601 com -03:00; sem hora informada, 12:00 do dia.")
 
 @tool("update_transaction", args_schema=UpdateTransactionArgs)
 def update_transaction(
@@ -229,54 +385,40 @@ def update_transaction(
     occurred_at: Optional[str] = None,
     config: RunnableConfig = None,
 ) -> dict:
-    """Atualiza uma transação pelo id ou, sem id, a mais recente que combine
-    com match_text e date_local. Devolve o registro atualizado."""
-    if not any([amount, type_id, type_name, category_id, category_name, description, payment_method, occurred_at]):
-        return {"status": "error", "message": "Nada para atualizar: forneça pelo menos um campo (amount, type, category, description, payment_method, occurred_at)."}
+    """Corrige UM lançamento existente (valor, tipo entrada/saída, categoria, descrição,
+    pagamento ou data). Pelo id ou por match_text e/ou date_local; "ambiguo" = nada mudou,
+    pergunte qual. Devolve antes e depois."""
+    # `is not None`: amount=0 é um valor de verdade.
+    campos = [amount, type_id, type_name, category_id, category_name, description, payment_method, occurred_at]
+    if all(campo is None for campo in campos):
+        return {"status": "error", "message": "Nada para atualizar: forneça pelo menos um campo (amount, type_name, category_name, description, payment_method, occurred_at)."}
+    if id is None and not match_text and not date_local:
+        return {"status": "error", "message": "Diga qual lançamento: id, ou match_text e/ou date_local. Use list_transactions para achar o id."}
 
     try:
         with transacao_do_turno(config).escrita() as cur:
-            # Resolve target_id
-            target_id = id
-            if target_id is None:
-                if not match_text or not date_local:
-                    return {"status": "error", "message": "Sem 'id': informe match_text E date_local para localizar o registro."}
+            candidatos = _achar_lancamentos(cur, id, match_text, date_local)
+            problema = _sem_alvo_unico(candidatos, "alterado")
+            if problema:
+                return problema
+            antes = candidatos[0]
 
-                # Buscar o mais recente no dia local informado que combine o texto
-                cur.execute(
-                    f"""
-                    SELECT t.id
-                    FROM transactions t
-                    WHERE (t.source_text ILIKE %s OR t.description ILIKE %s)
-                      AND {_local_date_filter_sql("t.occurred_at")}
-                    ORDER BY t.occurred_at DESC
-                    LIMIT 1;
-                    """,
-                    (f"%{match_text}%", f"%{match_text}%", date_local)
-                )
-                row = cur.fetchone()
-                if not row:
-                    return {"status": "error", "message": "Nenhuma transação encontrada para os filtros fornecidos."}
-                target_id = row[0]
-
-            # Resolver type_id / category_id a partir de nomes, se fornecidos
-            resolved_type_id = _resolve_type_transaction(cur, type_id, type_name) if (type_id or type_name) else None
-            resolved_category_id = category_id
-            if category_name and not category_id:
-                resolved_category_id = _resolve_type_category(cur, None, category_name)
-
-            # Montar SET dinâmico
-            sets = []
+            sets: List[str] = []
             params: List[object] = []
             if amount is not None:
                 sets.append("amount = %s")
-                params.append(amount)
-            if resolved_type_id is not None:
+                params.append(round(abs(float(amount)), 2))
+            if type_id is not None or type_name:
+                resolved_type_id = _resolve_type_transaction(cur, type_id, type_name)
+                if resolved_type_id is None:
+                    return {"status": "error", "message": (
+                        f"Tipo inválido: {type_name or type_id}. NADA foi alterado. "
+                        "Use INCOME (entrada), EXPENSES (saída) ou TRANSFER.")}
                 sets.append("type = %s")
                 params.append(resolved_type_id)
-            if resolved_category_id is not None:
+            if category_id is not None or category_name:
                 sets.append("category_id = %s")
-                params.append(resolved_category_id)
+                params.append(_resolve_type_category(cur, category_id, category_name))
             if description is not None:
                 sets.append("description = %s")
                 params.append(description)
@@ -287,54 +429,50 @@ def update_transaction(
                 sets.append("occurred_at = %s::timestamptz")
                 params.append(occurred_at)
 
-            if not sets:
-                return {"status": "error", "message": "Nenhum campo válido para atualizar."}
-
-            params.append(target_id)
-
-            cur.execute(
-                f"UPDATE transactions SET {', '.join(sets)} WHERE id = %s;",
-                params
-            )
-            rows_affected = cur.rowcount
-
-            # Retornar o registro atualizado
-            cur.execute(
-                """
-                SELECT
-                  t.id, t.occurred_at, t.amount, tt.type AS type_name,
-                  c.name AS category_name, t.description, t.payment_method, t.source_text
-                FROM transactions t
-                JOIN transaction_types tt ON tt.id = t.type
-                LEFT JOIN categories c ON c.id = t.category_id
-                WHERE t.id = %s;
-                """,
-                (target_id,)
-            )
-            r = cur.fetchone()
-            updated = None
-            if r:
-                updated = {
-                    "id": r[0],
-                    "occurred_at": str(r[1]),
-                    "amount": float(r[2]),
-                    "type": r[3],
-                    "category": r[4],
-                    "description": r[5],
-                    "payment_method": r[6],
-                    "source_text": r[7],
-                }
-
-            return {
-                "status": "ok",
-                "rows_affected": rows_affected,
-                "id": target_id,
-                "updated": updated
-            }
-
+            params.append(antes["id"])
+            cur.execute(f"UPDATE transactions SET {', '.join(sets)} WHERE id = %s;", params)
+            depois = _ler_lancamento(cur, antes["id"])
     except Exception as e:
         print(f"[financeiro] update_transaction falhou: {type(e).__name__}: {e}")
         return {"status": "error", "message": "Não foi possível atualizar a transação no momento."}
+
+    mudou = [chave for chave in ("valor", "tipo", "categoria", "descricao", "pagamento", "dia")
+             if depois and antes.get(chave) != depois.get(chave)]
+    return {"status": "ok", "id": antes["id"], "antes": antes, "depois": depois, "mudou": mudou}
+
+
+class RemoveTransactionArgs(BaseModel):
+    id: Optional[int] = Field(default=None, description=_ID)
+    match_text: Optional[str] = Field(default=None, description=_MATCH)
+    date_local: Optional[str] = Field(default=None, description=_DIA)
+
+
+@tool("remove_transaction", args_schema=RemoveTransactionArgs)
+def remove_transaction(
+    id: Optional[int] = None,
+    match_text: Optional[str] = None,
+    date_local: Optional[str] = None,
+    config: RunnableConfig = None,
+) -> dict:
+    """Remove UM lançamento. Pelo id ou por match_text e/ou date_local; "ambiguo" = nada saiu,
+    pergunte qual. Vários de uma vez: limpar_lancamentos."""
+    if id is None and not match_text and not date_local:
+        return {"status": "error", "message": "Diga qual lançamento: id, ou match_text e/ou date_local. Use list_transactions para achar o id."}
+    try:
+        lancamentos.garantir_lixeira()
+        with transacao_do_turno(config).escrita() as cur:
+            candidatos = _achar_lancamentos(cur, id, match_text, date_local)
+            problema = _sem_alvo_unico(candidatos, "removido")
+            if problema:
+                return problema
+            alvo = candidatos[0]
+            if lancamentos.apagar_um(cur, alvo["id"]) != 1:
+                # Sai por exceção: o SAVEPOINT desfaz a cópia junto.
+                raise RuntimeError(f"o lançamento {alvo['id']} não foi apagado")
+    except Exception as e:
+        print(f"[financeiro] remove_transaction falhou: {type(e).__name__}: {e}")
+        return {"status": "error", "message": "Não foi possível remover o lançamento no momento. NADA foi removido."}
+    return {"status": "ok", "id": alvo["id"], "removido": alvo}
 
 
 # --- RESUMO AGRUPADO (alimenta os gráficos do chat) ---
@@ -531,8 +669,6 @@ import threading as _threading
 import time as _time
 import weakref as _weakref
 
-from app import lancamentos
-
 _VALIDADE_PEDIDO_S = 10 * 60
 _pedidos_de_limpeza: dict[tuple[str, str], dict] = {}
 # Resumos mostrados em cada turno ainda aberto (some junto com o turno).
@@ -696,5 +832,5 @@ def limpar_lancamentos(
     }
 
 
-TOOLS = [add_transaction, query_transactions, summarize_transactions, total_balance, daily_balance, update_transaction,
-         limpar_lancamentos]
+TOOLS = [add_transaction, query_transactions, list_transactions, summarize_transactions, total_balance, daily_balance,
+         update_transaction, remove_transaction, limpar_lancamentos]
