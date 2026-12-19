@@ -14,23 +14,20 @@ nosso. Eles aparecem na Agenda, no quadro do dia e para o assessor
 daqui (editar_do_google, apagar_do_google).
 
 Conta: o token OAuth fica no Postgres (google_conta), e não num arquivo.
-Local e Render usam o mesmo banco: conectar uma vez vale para os dois.
+Local e Render usam o mesmo banco: conectar uma vez vale para os dois. Só a
+conta dona do servidor usa o Google Agenda; para as outras, a agenda do app
+funciona sem ele.
 
 Conectar: OAuth de "app instalado" (gcp-oauth.keys.json) com PKCE, que volta
 para http://127.0.0.1:<porta>/google/retorno. O Google só aceita endereço de
 loopback para esse tipo de cliente, então o botão funciona no app rodando na
 máquina (no Render, a tela explica isso).
 
-Transporte das escritas: o MCP oficial do Google Calendar
-(calendarmcp.googleapis.com, o mesmo da etapa 5.2) quando o serviço
-"Calendar MCP API" está ligado no projeto do Google Cloud; senão a Calendar
-API (REST), com o mesmo token. Vão sempre pelo REST: ler um período (ele abre
-os eventos que se repetem em ocorrências, com singleEvents), desfazer uma
-exclusão e limpar um campo (o MCP não apaga local nem descrição).
+Tudo vai pela Calendar API (REST) com o token da conta: criar, mudar, apagar
+e ler um período (singleEvents abre os eventos que se repetem em ocorrências).
 """
 from __future__ import annotations
 
-import asyncio
 import base64
 import contextvars
 import hashlib
@@ -54,8 +51,6 @@ from psycopg2.extras import RealDictCursor
 from app import agenda
 from app.config import (
     BASE_DIR,
-    GOOGLE_AGENDA_TRANSPORTE,
-    GOOGLE_CALENDAR_MCP_URL,
     GOOGLE_OAUTH_CLIENT_ID,
     GOOGLE_OAUTH_CLIENT_SECRET,
     GOOGLE_OAUTH_CREDENTIALS,
@@ -80,7 +75,6 @@ _URL_EVENTOS = _URL_AGENDA + "/events"
 
 _CACHE_LEITURA = 60        # segundos: o mesmo período não vai ao Google de novo
 _CACHE_CONTA = 60          # segundos: quem está conectado (outro processo pode mudar)
-_MCP_DESLIGADO = 30 * 60   # segundos sem tentar o MCP depois de ele falhar
 _ANTIGO = timedelta(days=7)   # evento que já passou disso não é copiado para o Google
 
 # Cores da tela -> colorId do Google. Azul fica sem colorId: é a cor da
@@ -111,10 +105,6 @@ class EventoNaoExiste(GoogleErro):
 
 class SomenteLeitura(GoogleErro):
     pass
-
-
-class _UsarRest(Exception):
-    """O MCP não deu conta desta chamada: a mesma operação vai pelo REST."""
 
 
 # ================================================================ conta
@@ -269,6 +259,9 @@ def link_de_conexao(redirect_uri: str) -> str:
 
 def concluir_conexao(estado: str, codigo: str) -> dict:
     """Troca o código pelo token, guarda a conta e manda os eventos futuros."""
+    dono = _do_dono()
+    if not dono:
+        raise GoogleErro("Só a conta dona deste servidor conecta o Google Agenda.")
     pedido = _pedidos.pop(estado or "", None)
     if not pedido or monotonic() - pedido[2] > _VALIDADE_PEDIDO:
         raise GoogleErro("O pedido de conexão expirou. Clique em conectar de novo.")
@@ -292,9 +285,6 @@ def concluir_conexao(estado: str, codigo: str) -> dict:
     agenda_primaria = httpx.get(_URL_AGENDA, timeout=20, headers={"Authorization": f"Bearer {dados['access_token']}"})
     email = _json(agenda_primaria).get("id")
 
-    dono = _do_dono()
-    if not dono:
-        raise GoogleErro("Só a conta dona deste servidor conecta o Google Agenda.")
     garantir_tabela()
     conn = get_conn_sistema()
     try:
@@ -357,10 +347,7 @@ def estado(pode_conectar: bool) -> dict:
     """Para a janela "Google Agenda" da tela."""
     conta = _conta(forcar=True)
     cliente = _cliente() is not None
-    info = {
-        "conectado": bool(conta), "pode_conectar": pode_conectar and cliente, "credenciais": cliente,
-        "transporte": _transporte_atual(),
-    }
+    info = {"conectado": bool(conta), "pode_conectar": pode_conectar and cliente, "credenciais": cliente}
     if not conta:
         return info
     agenda.garantir_colunas()
@@ -386,100 +373,13 @@ def estado(pode_conectar: bool) -> dict:
     return info
 
 
-# ================================================================ transporte
-
-_mcp_desligado_ate = 0.0
-_ultimo_transporte: str | None = None
-
-
-def _transporte_atual() -> str:
-    modo = (GOOGLE_AGENDA_TRANSPORTE or "auto").lower()
-    if modo in ("mcp", "rest"):
-        return modo
-    if _ultimo_transporte:
-        return _ultimo_transporte
-    return "auto" if monotonic() >= _mcp_desligado_ate else "rest"   # "auto": nada enviado ainda
-
-
-def _tentar_mcp() -> bool:
-    modo = (GOOGLE_AGENDA_TRANSPORTE or "auto").lower()
-    if modo == "rest":
-        return False
-    return modo == "mcp" or monotonic() >= _mcp_desligado_ate
-
-
-def _executar(pelo_mcp, pelo_rest):
-    """Escrita: MCP se der; senão (ou se ele falhar), a Calendar API."""
-    global _mcp_desligado_ate, _ultimo_transporte
-    if _tentar_mcp():
-        try:
-            resultado = pelo_mcp()
-            _ultimo_transporte = "mcp"
-            return resultado
-        except _UsarRest as motivo:
-            texto = str(motivo)
-            if _servico_fora(texto):
-                _mcp_desligado_ate = monotonic() + _MCP_DESLIGADO
-                log.info("Google: MCP indisponível (%s); usando a Calendar API por 30 min.", texto[:200])
-            else:
-                log.info("Google: o MCP não resolveu (%s); refazendo pela Calendar API.", texto[:200])
-    resultado = pelo_rest()
-    _ultimo_transporte = "rest"
-    return resultado
-
-
-def _servico_fora(texto: str) -> bool:
-    texto = texto.lower()
-    return any(p in texto for p in (
-        "has not been used", "disabled", "permission", "403", "401", "forbidden", "unauthorized",
-        "server returned", "connect", "timeout", "timed out", "taskgroup", "httpstatuserror",
-    ))
-
+# ================================================================ Calendar API
 
 def _motivo(erro: BaseException) -> str:
     if isinstance(erro, BaseExceptionGroup):
         return " | ".join(_motivo(sub) for sub in erro.exceptions)
     texto = str(erro).strip()
     return f"{type(erro).__name__}: {texto}" if texto else type(erro).__name__
-
-
-async def _mcp_async(nome: str, argumentos: dict, token: str):
-    from mcp import ClientSession
-    from mcp.client.streamable_http import streamable_http_client
-    from mcp.shared._httpx_utils import create_mcp_http_client
-
-    cliente = create_mcp_http_client()
-    cliente.headers["Authorization"] = f"Bearer {token}"
-    async with cliente:
-        async with streamable_http_client(GOOGLE_CALENDAR_MCP_URL, http_client=cliente) as canais:
-            async with ClientSession(canais[0], canais[1]) as sessao:
-                await sessao.initialize()
-                return await sessao.call_tool(nome, argumentos)
-
-
-def _mcp(nome: str, argumentos: dict) -> dict:
-    """Chama uma tool do MCP oficial do Google Calendar e devolve o evento."""
-    token = _token()
-    try:
-        with ThreadPoolExecutor(max_workers=1) as pool:
-            resultado = pool.submit(
-                lambda: asyncio.run(asyncio.wait_for(_mcp_async(nome, argumentos, token), 30))
-            ).result()
-    except BaseException as erro:   # anyio junta as falhas num ExceptionGroup
-        raise _UsarRest(_motivo(erro))
-    conteudo = getattr(resultado, "structuredContent", None) or getattr(resultado, "structured_content", None)
-    if not conteudo:
-        for bloco in getattr(resultado, "content", None) or []:
-            texto = getattr(bloco, "text", None)
-            if texto:
-                try:
-                    conteudo = json.loads(texto)
-                except ValueError:
-                    conteudo = {"mensagem": texto}
-                break
-    if getattr(resultado, "isError", False) or getattr(resultado, "is_error", False):
-        raise _UsarRest(json.dumps(conteudo, ensure_ascii=False)[:300] if conteudo else f"{nome} falhou")
-    return conteudo if isinstance(conteudo, dict) else {}
 
 
 def _rest(metodo: str, caminho: str = "", *, params: dict | None = None, corpo: dict | None = None,
@@ -552,19 +452,6 @@ def _sem_nulos(valor):
     return valor
 
 
-def _args_mcp(d: Dados) -> dict:
-    """create_event/update_event do MCP: hora local sem fuso + timeZone."""
-    args = {"summary": d.titulo, "startTime": d.inicio.strftime("%Y-%m-%dT%H:%M:00"),
-            "endTime": d.fim.strftime("%Y-%m-%dT%H:%M:00"), "timeZone": FUSO_NOME, "allDay": d.dia_inteiro}
-    if d.local:
-        args["location"] = d.local
-    if d.notas:
-        args["description"] = d.notas
-    if _COR_PARA_GOOGLE.get(d.cor or ""):
-        args["colorId"] = _COR_PARA_GOOGLE[d.cor]
-    return args
-
-
 def _momento(lado: dict) -> tuple[datetime, bool]:
     """start/end do Google -> (relógio de Brasília, é dia inteiro)."""
     if lado.get("dateTime"):
@@ -633,40 +520,13 @@ def para_tela(g: dict) -> dict | None:
     }
 
 
-def _confere(g: dict, d: Dados) -> bool:
-    """O que o MCP gravou é o que pedimos? (senão, o REST acerta)"""
-    tela = para_tela(g) if g.get("status") != "cancelled" else None
-    if not tela:
-        return False
-    return (
-        tela["titulo"] == d.titulo.strip()
-        and tela["inicio"] == d.inicio.strftime("%Y-%m-%dT%H:%M")
-        and tela["fim"] == d.fim.strftime("%Y-%m-%dT%H:%M")
-        and tela["dia_inteiro"] == d.dia_inteiro
-        and (tela["local"] or None) == (d.local or None)
-        and " ".join((tela["notas"] or "").split()) == " ".join((d.notas or "").split())
-        and str(g.get("colorId") or "") == (_COR_PARA_GOOGLE.get(d.cor or "") or "")
-    )
-
-
 # ================================================================ operações
 
 def _criar(d: Dados, id_local: int | None = None) -> str:
-    def pelo_mcp():
-        g = _mcp("create_event", _args_mcp(d))
-        if not g.get("id"):
-            raise _UsarRest("create_event sem id")
-        if not _confere(g, d):
-            _patch(g["id"], d)
-        return g["id"]
-
-    def pelo_rest():
-        corpo = _sem_nulos(_corpo_rest(d))
-        if id_local is not None:
-            corpo["extendedProperties"] = {"private": {"assessoriaId": str(id_local)}}
-        return _rest("POST", params={"sendUpdates": "none"}, corpo=corpo)["id"]
-
-    return _executar(pelo_mcp, pelo_rest)
+    corpo = _sem_nulos(_corpo_rest(d))
+    if id_local is not None:
+        corpo["extendedProperties"] = {"private": {"assessoriaId": str(id_local)}}
+    return _rest("POST", params={"sendUpdates": "none"}, corpo=corpo)["id"]
 
 
 def _patch(google_id: str, d: Dados, reativar: bool = False) -> dict:
@@ -676,27 +536,11 @@ def _patch(google_id: str, d: Dados, reativar: bool = False) -> dict:
     return _rest("PATCH", _caminho(google_id), params={"sendUpdates": "none"}, corpo=corpo) or {}
 
 
-def _atualizar(google_id: str, d: Dados, reativar: bool = False) -> dict:
-    def pelo_mcp():
-        g = _mcp("update_event", {"eventId": google_id, **_args_mcp(d)})
-        if not g.get("id") or not _confere(g, d):
-            return _patch(google_id, d, reativar)
-        return g
-
-    return _executar(pelo_mcp, lambda: _patch(google_id, d, reativar))
-
-
 def _apagar(google_id: str) -> None:
-    def pelo_mcp():
-        _mcp("delete_event", {"eventId": google_id})
-
-    def pelo_rest():
-        try:
-            _rest("DELETE", _caminho(google_id), params={"sendUpdates": "none"})
-        except EventoNaoExiste:
-            pass   # já não estava lá
-
-    _executar(pelo_mcp, pelo_rest)
+    try:
+        _rest("DELETE", _caminho(google_id), params={"sendUpdates": "none"})
+    except EventoNaoExiste:
+        pass   # já não estava lá
 
 
 def _obter(google_id: str) -> dict:
@@ -850,7 +694,7 @@ def editar_do_google(evento_id: str, mudancas: dict) -> dict:
     google_id = _id_google(evento_id)
     tela = _editavel(google_id)
     d = aplicar_mudancas(tela, mudancas)
-    g = _atualizar(google_id, d)
+    g = _patch(google_id, d)
     _limpar_cache()
     return para_tela(g) or {**tela, **_tela_de(d)}
 
@@ -886,7 +730,7 @@ def preparar_mudanca(evento_id: str, mudancas: dict, cancelar: bool) -> tuple[di
     if cancelar:
         return tela, None, lambda: _em_segundo_plano(_apagar, google_id)
     d = aplicar_mudancas(tela, mudancas)
-    return tela, {**tela, **_tela_de(d)}, lambda: _em_segundo_plano(_atualizar, google_id, d)
+    return tela, {**tela, **_tela_de(d)}, lambda: _em_segundo_plano(_patch, google_id, d)
 
 
 def _em_segundo_plano(funcao, *args) -> None:
@@ -1040,7 +884,7 @@ def _empurrar(linha: dict) -> str | None:
             return None
         return _criar(d, id_local=linha["id"])
     try:
-        _atualizar(google_id, d, reativar=True)
+        _patch(google_id, d, reativar=True)
         return google_id
     except EventoNaoExiste:
         return _criar(d, id_local=linha["id"])   # apagaram lá: volta como cópia nova

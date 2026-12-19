@@ -1396,8 +1396,6 @@
     }
 
     const reconectar = info.situacao === 'reconectar';
-    const transporte = { mcp: 'MCP oficial do Google Calendar', rest: 'Google Calendar API' }[info.transporte]
-      || 'MCP oficial do Google Calendar (ou a Calendar API, se o MCP não estiver ligado)';
     const pendentes = info.pendentes
       ? `${info.pendentes} ${info.pendentes === 1 ? 'mudança esperando' : 'mudanças esperando'} envio` : 'Tudo enviado';
     corpo.innerHTML = `
@@ -1415,7 +1413,6 @@
         <dt>Conectado</dt><dd>${escapar(quandoTexto(info.conectado_em))}</dd>
         <dt>Último envio</dt><dd>${escapar(quandoTexto(info.ultimo_envio))}</dd>
         <dt>Fila</dt><dd>${escapar(pendentes)}</dd>
-        <dt>Caminho</dt><dd>${escapar(transporte)}</dd>
       </dl>`;
     pe.innerHTML = `
       <button class="btn btn--ghost btn--sm modal__excluir" type="button" id="google-desconectar">${icon('log-out')}<span>Desconectar</span></button>
