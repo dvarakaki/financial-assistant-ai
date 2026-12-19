@@ -23,45 +23,23 @@ from dataclasses import dataclass
 from datetime import date
 
 from app.infra.db import get_conn
+from app.infra.schema import garantir_schema
 
 _COLUNAS = "id, amount, type, category_id, description, payment_method, occurred_at, source_text"
-
-_DDL = """
-CREATE TABLE IF NOT EXISTS transactions_removidas (
-  id             BIGINT        NOT NULL,
-  amount         NUMERIC(14,2) NOT NULL,
-  type           INT           NOT NULL,
-  category_id    INT,
-  description    TEXT,
-  payment_method VARCHAR(32),
-  occurred_at    TIMESTAMPTZ   NOT NULL,
-  source_text    TEXT          NOT NULL,
-  removido_em    TIMESTAMPTZ   NOT NULL DEFAULT NOW()
-);
-CREATE INDEX IF NOT EXISTS idx_transactions_removidas_em
-  ON transactions_removidas (removido_em DESC);
-"""
 
 _trava = threading.Lock()
 _pronta = False
 
 
 def garantir_lixeira() -> None:
-    """Cria a tabela de cópias uma vez por processo (conexão própria, fora
-    da transação do turno, para duas limpezas simultâneas não disputarem o
-    CREATE TABLE)."""
+    """A tabela de cópias (criada por app/infra/schema.py)."""
     global _pronta
     if _pronta:
         return
     with _trava:
         if _pronta:
             return
-        conn = get_conn()
-        try:
-            with conn, conn.cursor() as cur:
-                cur.execute(_DDL)
-        finally:
-            conn.close()
+        garantir_schema()
         _pronta = True
 
 

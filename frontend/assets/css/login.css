@@ -297,3 +297,32 @@
 @media (max-width: 480px) {
   .login__panel { padding: 40px 20px 32px; }
 }
+
+/* ---- entrar | criar conta ---- */
+.login__modos {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin-bottom: 28px;
+}
+.login__modos::before { width: calc((100% - 8px) / 2); }
+.login__modos button { height: 34px; font-size: var(--fs-sm); }
+
+.login__troca {
+  margin-top: 20px;
+  text-align: center;
+  font-size: var(--fs-sm);
+  color: var(--text-2);
+}
+.login__troca-botao {
+  border: 0;
+  background: none;
+  padding: 2px 4px;
+  color: var(--brand-text);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  border-radius: var(--r-sm, 6px);
+}
+.login__troca-botao:hover { text-decoration-thickness: 2px; }
+.login__troca-botao:disabled { opacity: 0.5; cursor: default; }

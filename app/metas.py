@@ -24,6 +24,7 @@ from decimal import ROUND_CEILING, ROUND_HALF_UP, Decimal
 from zoneinfo import ZoneInfo
 
 from app.infra.db import get_conn
+from app.infra.schema import garantir_schema
 
 FUSO = ZoneInfo("America/Sao_Paulo")
 STATUS = ("ativa", "concluida", "cancelada")
@@ -31,34 +32,7 @@ STATUS = ("ativa", "concluida", "cancelada")
 # por mês nestes prazos, para o usuário escolher um ritmo.
 MESES_SIMULADOS = (3, 6, 10, 12)
 
-# O mesmo texto está no schema.sql. Repetido aqui para o deploy não depender
-# de alguém rodar o SQL à mão: a primeira chamada cria as tabelas.
-_DDL = f"""
-CREATE TABLE IF NOT EXISTS metas (
-  id            BIGSERIAL PRIMARY KEY,
-  titulo        TEXT NOT NULL,
-  valor_alvo    NUMERIC(12,2) NOT NULL CHECK (valor_alvo > 0),
-  prazo         DATE,
-  aporte_mensal NUMERIC(12,2) CHECK (aporte_mensal IS NULL OR aporte_mensal > 0),
-  status        TEXT NOT NULL DEFAULT 'ativa'
-                CHECK (status IN ({", ".join(f"'{s}'" for s in STATUS)})),
-  source_text   TEXT,
-  criada_em     TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  atualizada_em TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  encerrada_em  TIMESTAMPTZ
-);
-CREATE INDEX IF NOT EXISTS idx_metas_status ON metas (status);
-
-CREATE TABLE IF NOT EXISTS metas_aportes (
-  id          BIGSERIAL PRIMARY KEY,
-  meta_id     BIGINT NOT NULL REFERENCES metas(id) ON DELETE CASCADE,
-  valor       NUMERIC(12,2) NOT NULL CHECK (valor <> 0),
-  nota        TEXT,
-  source_text TEXT,
-  feito_em    TIMESTAMPTZ NOT NULL DEFAULT NOW()
-);
-CREATE INDEX IF NOT EXISTS idx_metas_aportes_meta ON metas_aportes (meta_id, feito_em);
-"""
+# As tabelas (e o user_id de cada conta) são criadas por app/infra/schema.py.
 
 _tabelas_prontas = False
 _trava_tabelas = threading.Lock()
@@ -75,12 +49,7 @@ def garantir_tabelas() -> None:
     with _trava_tabelas:
         if _tabelas_prontas:
             return
-        conn = get_conn()
-        try:
-            with conn, conn.cursor() as cur:
-                cur.execute(_DDL)
-        finally:
-            conn.close()
+        garantir_schema()
         _tabelas_prontas = True
 
 

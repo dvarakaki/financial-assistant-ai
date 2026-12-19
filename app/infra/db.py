@@ -1,3 +1,28 @@
+"""
+Conexões com o Postgres.
+
+Cada conta só enxerga os próprios dados, e quem garante isso é o próprio
+banco (Row-Level Security), não cada consulta do código:
+
+  - get_conn() entra no papel `assessoria_app` e grava o id do usuário da
+    requisição em `app.user_id`. As tabelas de dados (transactions, events,
+    quadro, metas, limites) têm uma política que só mostra e só aceita
+    linhas com esse user_id, e a coluna user_id é preenchida sozinha a partir
+    dele. Uma consulta que esqueça o "WHERE user_id" continua presa à conta.
+  - Sem usuário definido, `app.user_id` fica vazio: nenhuma linha aparece e
+    nenhuma escrita passa. Falha fechada.
+  - get_conn_sistema() é a conexão de dono do banco, sem esse filtro. Só
+    para o que não é dado de uma conta: migrações, contas e sessões de login,
+    a conta do Google Agenda.
+
+O usuário da requisição fica numa ContextVar: o middleware de login define
+(app/main.py), e ela acompanha a rota, as tools do assessor (que o LangGraph
+roda em threads copiando o contexto) e o streaming do chat. Threads criadas à
+mão não herdam: use como_usuario() dentro delas.
+"""
+
+import contextvars
+import logging
 import threading
 import uuid
 from contextlib import contextmanager
@@ -7,11 +32,76 @@ from langchain_core.runnables import RunnableConfig
 
 from app.config import DATABASE_URL
 
+log = logging.getLogger(__name__)
 
-def get_conn():
+PAPEL_APP = "assessoria_app"
+_TEMPO_LIMITE_CONEXAO = 15   # segundos: banco inalcançável não trava a requisição
+
+_usuario_atual: contextvars.ContextVar[str | None] = contextvars.ContextVar(
+    "usuario_atual", default=None
+)
+
+
+def usuario_atual() -> str | None:
+    """Id (UUID em texto) de quem fez a requisição, ou None."""
+    return _usuario_atual.get()
+
+
+def definir_usuario(usuario_id: str | None) -> contextvars.Token:
+    return _usuario_atual.set(str(usuario_id) if usuario_id else None)
+
+
+def restaurar_usuario(token: contextvars.Token) -> None:
+    _usuario_atual.reset(token)
+
+
+@contextmanager
+def como_usuario(usuario_id: str | None):
+    """Roda o bloco em nome de uma conta (threads próprias, WhatsApp)."""
+    token = definir_usuario(usuario_id)
+    try:
+        yield
+    finally:
+        restaurar_usuario(token)
+
+
+def _conectar():
     if not DATABASE_URL:
         raise RuntimeError("DATABASE_URL não foi configurada nas variáveis de ambiente.")
-    return psycopg2.connect(DATABASE_URL)
+    return psycopg2.connect(DATABASE_URL, connect_timeout=_TEMPO_LIMITE_CONEXAO)
+
+
+def get_conn_sistema():
+    """Conexão de dono do banco, sem o filtro por conta. Não use para dados
+    de usuário (lançamentos, agenda, quadro, metas, limites)."""
+    return _conectar()
+
+
+def get_conn(usuario_id: str | None = None):
+    """Conexão presa a uma conta: só lê e só grava as linhas dela.
+
+    Sem `usuario_id`, vale o usuário da requisição (ContextVar)."""
+    # Import tardio: schema.py usa get_conn_sistema deste módulo.
+    from app.infra.schema import garantir_schema
+
+    garantir_schema()
+    uid = str(usuario_id) if usuario_id else usuario_atual()
+    if not uid:
+        log.warning("get_conn sem usuário definido: a conexão não verá nenhum dado")
+    conn = _conectar()
+    try:
+        with conn.cursor() as cur:
+            # SET (sem LOCAL) vale para a conexão inteira; o commit impede que
+            # um rollback de quem usa a conexão desfaça a troca de papel.
+            cur.execute(
+                f"SET ROLE {PAPEL_APP}; SELECT set_config('app.user_id', %s, false);",
+                (uid or "",),
+            )
+        conn.commit()
+    except Exception:
+        conn.close()
+        raise
+    return conn
 
 
 class TransacaoTurno:
@@ -28,8 +118,11 @@ class TransacaoTurno:
     da tool, como antes.
     """
 
-    def __init__(self) -> None:
+    def __init__(self, usuario_id: str | None = None) -> None:
         self._conn = None
+        # A conta do turno, guardada aqui: a primeira escrita acontece numa
+        # thread de tool, e a conexão abre presa a esta conta.
+        self.usuario_id = usuario_id or usuario_atual()
         # Identifica o turno. Tools que pedem confirmação do usuário (ex.:
         # limpar_lancamentos) usam isto para exigir que ela venha num turno
         # seguinte, e não na mesma resposta do modelo.
@@ -58,7 +151,7 @@ class TransacaoTurno:
         """
         with self._lock:
             if self._conn is None:
-                self._conn = get_conn()
+                self._conn = get_conn(self.usuario_id)
             cur = self._conn.cursor(cursor_factory=cursor_factory)
             try:
                 cur.execute("SAVEPOINT escrita;")

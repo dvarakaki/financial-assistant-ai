@@ -36,3 +36,6 @@ httpx==0.28.1
 mcp==1.30.0
 google-auth==2.48.0
 google-auth-oauthlib
+
+# Senhas das contas (Argon2id)
+argon2-cffi==25.1.0

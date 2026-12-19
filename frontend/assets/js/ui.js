@@ -38,6 +38,8 @@
     eye: '<path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/><circle cx="12" cy="12" r="3"/>',
     'eye-off': '<path d="M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49"/><path d="M14.084 14.158a3 3 0 0 1-4.242-4.242"/><path d="M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143"/><path d="m2 2 20 20"/>',
     lock: '<rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>',
+    mail: '<rect width="20" height="16" x="2" y="4" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/>',
+    key: '<path d="M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z"/><circle cx="16.5" cy="7.5" r=".5" fill="currentColor"/>',
     refresh: '<path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/>',
     trash: '<path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/>',
     receipt: '<path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z"/><path d="M16 8h-6a2 2 0 1 0 0 4h4a2 2 0 1 1 0 4H8"/><path d="M12 17.5v-11"/>',
@@ -318,30 +320,47 @@
   }
 
   async function preencherUsuario() {
-    const nome = document.getElementById('user-nome');
-    if (!nome) return;
     const sessao = await lerSessao();
-    const sub = document.getElementById('user-sub');
-    const avatar = document.getElementById('user-avatar');
+    const usuario = sessao?.autenticado ? sessao.usuario : null;
+    // A sessão venceu (ou foi encerrada em outro aparelho) com a página aberta.
+    if (sessao && !usuario && document.body.dataset.page) { irParaLogin(); return; }
 
-    if (sessao?.autenticado && sessao.usuario) {
-      nome.textContent = sessao.usuario;
-      sub.textContent = 'Sessão protegida';
-      avatar.textContent = iniciais(sessao.usuario);
-    } else {
-      nome.textContent = 'Acesso local';
-      sub.textContent = sessao ? 'Sem login nesta rede' : 'Servidor indisponível';
-      avatar.innerHTML = icon('user');
+    const nome = document.getElementById('user-nome');
+    if (nome) {
+      const sub = document.getElementById('user-sub');
+      const avatar = document.getElementById('user-avatar');
+      if (usuario) {
+        nome.textContent = usuario.nome;
+        sub.textContent = usuario.email;
+        avatar.textContent = iniciais(usuario.nome);
+      } else {
+        nome.textContent = 'Servidor indisponível';
+        sub.textContent = 'Recarregue em instantes';
+        avatar.innerHTML = icon('alert-circle');
+      }
     }
-    document.querySelectorAll('[data-logout]').forEach((botao) => {
-      botao.hidden = !(sessao?.protegido && sessao?.autenticado);
-    });
+    document.querySelectorAll('[data-logout]').forEach((botao) => { botao.hidden = !usuario; });
+    // O que só a conta dona do servidor usa (monitoramento, Google Agenda).
+    document.querySelectorAll('[data-so-dono]').forEach((el) => { el.hidden = !usuario?.dono; });
+    if (window.UI) window.UI.sessao = sessao;
     document.dispatchEvent(new CustomEvent('ui:sessao', { detail: sessao }));
   }
+  // Nome ou e-mail trocados nas Configurações: o menu lateral acompanha.
+  document.addEventListener('ui:conta-mudou', () => { preencherUsuario(); });
+
+  // O que este navegador guardou da conta que está saindo: a próxima pessoa
+  // a entrar aqui começa do zero.
+  const CHAVES_DA_CONTA = ['assistente_session_id'];
 
   async function sair() {
-    try { await fetch(API_BASE + '/auth/logout', { method: 'POST', credentials: 'same-origin' }); } catch { /* segue para o login mesmo assim */ }
-    window.location.href = 'login.html';
+    try {
+      await fetch(API_BASE + '/auth/logout', { method: 'POST', credentials: 'same-origin' });
+    } catch { /* segue para o login mesmo assim */ }
+    try {
+      CHAVES_DA_CONTA.forEach((chave) => localStorage.removeItem(chave));
+      sessionStorage.clear();
+    } catch { /* sem storage */ }
+    window.location.replace('login.html');
   }
 
   /* ------------------------------------------------ endereço mascarado */

@@ -12,10 +12,18 @@ services:
     healthCheckPath: /health
     autoDeploy: true
     envVars:
-      # Login do chat web (a tela /login.html pede usuário e senha)
+      # Contas do chat web. A conta dona do servidor (dados antigos, WhatsApp,
+      # Google Agenda) entra com o login ACESSO_WEB_USUARIO; ACESSO_WEB_SENHA é
+      # só a PRIMEIRA senha dela: trocada pelas Configurações, passa a valer a do banco.
       - key: ACESSO_WEB_USUARIO
         value: assessor
       - key: ACESSO_WEB_SENHA
+        sync: false
+      # Qualquer pessoa pode criar conta (false fecha o cadastro). Com
+      # CADASTRO_CONVITE preenchido, só cria conta quem souber esse código.
+      - key: CADASTRO_ABERTO
+        value: "true"
+      - key: CADASTRO_CONVITE
         sync: false
 
       # Obrigatórias

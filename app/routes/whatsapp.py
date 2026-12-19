@@ -15,9 +15,9 @@ Cuidados que o navegador não exigia:
   - Repetição: se o 200 atrasa, a Meta reenvia a mesma mensagem. O id dela
     fica gravado no Mongo e uma segunda entrega é ignorada — senão um gasto
     seria registrado duas vezes.
-  - Quem fala: só os números de WHATSAPP_NUMEROS_PERMITIDOS. As tabelas do
-    Postgres ainda não separam dados por usuário, então abrir para qualquer
-    pessoa deixaria uma ver os gastos da outra.
+  - Quem fala: só os números de WHATSAPP_NUMEROS_PERMITIDOS, e o que eles
+    dizem vale para a conta do dono do servidor (app/contas.py): os mesmos
+    lançamentos, a mesma agenda e o mesmo histórico do chat web dele.
   - Sessão: no WhatsApp não existe botão "nova conversa". A conversa é
     encerrada depois de WHATSAPP_SESSAO_MINUTOS parada — é isso que gera o
     resumo que a memória de longo prazo procura.
@@ -41,6 +41,7 @@ from app.config import (
     WHATSAPP_TOKEN,
     WHATSAPP_VERIFY_TOKEN,
 )
+from app.contas import dono_id
 from app.graph import executar_fluxo_assessor
 from app.memory import db, encerrar_sessao
 
@@ -105,7 +106,7 @@ def assinatura_valida(corpo: bytes, assinatura: str | None) -> bool:
     return hmac.compare_digest(esperada, assinatura.removeprefix("sha256="))
 
 
-def _sessao_atual(telefone: str) -> str:
+def _sessao_atual(telefone: str, conta: str) -> str:
     """Reaproveita a conversa se ela está ativa; senão encerra a antiga
     (gerando o resumo) e abre outra."""
     agora = _agora()
@@ -118,7 +119,7 @@ def _sessao_atual(telefone: str) -> str:
             col_conversas.update_one({"_id": telefone}, {"$set": {"ultima_em": agora}})
             return doc["session_id"]
         try:
-            encerrar_sessao(doc["session_id"])
+            encerrar_sessao(doc["session_id"], conta)
         except Exception as erro:  # o resumo falhar não pode travar a conversa nova
             print(f"[whatsapp] não consegui encerrar {doc['session_id']}: {erro}")
 
@@ -174,8 +175,11 @@ def processar_mensagem(mensagem: dict) -> None:
         if not texto:
             return
         try:
-            session_id = _sessao_atual(chave)
-            resposta = executar_fluxo_assessor(texto, session_id, user_id=f"wa_{chave}")
+            conta = dono_id()
+            if not conta:
+                raise RuntimeError("o servidor ainda não tem a conta do dono")
+            session_id = _sessao_atual(chave, conta)
+            resposta = executar_fluxo_assessor(texto, session_id, user_id=conta)
         except Exception as erro:
             print(f"[whatsapp] erro no fluxo: {erro!r}")
             resposta = MSG_ERRO

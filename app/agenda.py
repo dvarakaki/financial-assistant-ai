@@ -28,23 +28,15 @@ from zoneinfo import ZoneInfo
 from psycopg2.extras import RealDictCursor
 
 from app.infra.db import get_conn
+from app.infra.schema import garantir_schema
 
 FUSO = ZoneInfo("America/Sao_Paulo")
 CORES = ("azul", "verde", "roxo", "rosa", "laranja", "amarelo", "cinza")
 DURACAO_PADRAO = timedelta(hours=1)    # evento sem fim ocupa 1 hora na tela
 MAX_DIAS_NA_LEITURA = 100
 
-# events nasceu no schema.sql sem estas colunas. Elas entram aqui, na
-# primeira chamada, para o deploy não depender de alguém rodar SQL à mão.
-_DDL = """
-ALTER TABLE events ADD COLUMN IF NOT EXISTS dia_inteiro   BOOLEAN NOT NULL DEFAULT FALSE;
-ALTER TABLE events ADD COLUMN IF NOT EXISTS cor           TEXT;
-ALTER TABLE events ADD COLUMN IF NOT EXISTS origem        TEXT NOT NULL DEFAULT 'chat';
-ALTER TABLE events ADD COLUMN IF NOT EXISTS atualizado_em TIMESTAMPTZ;
-ALTER TABLE events ADD COLUMN IF NOT EXISTS cancelado_em  TIMESTAMPTZ;
-ALTER TABLE events ADD COLUMN IF NOT EXISTS google_id     TEXT;
-ALTER TABLE events ADD COLUMN IF NOT EXISTS google_pendente BOOLEAN NOT NULL DEFAULT FALSE;
-"""
+# As colunas de events (dia_inteiro, cor, google_id...) e o user_id de cada
+# conta são criados em app/infra/schema.py, na subida do servidor.
 # google_id: a cópia do evento no Google Agenda. google_pendente: mudou aqui e
 # ainda não foi para lá; toda escrita abaixo liga, e app/google_agenda.py
 # desliga depois de empurrar (o evento inteiro, no estado em que estiver).
@@ -74,12 +66,7 @@ def garantir_colunas() -> None:
     with _trava:
         if _colunas_prontas:
             return
-        conn = get_conn()
-        try:
-            with conn, conn.cursor() as cur:
-                cur.execute(_DDL)
-        finally:
-            conn.close()
+        garantir_schema()
         _colunas_prontas = True
 
 

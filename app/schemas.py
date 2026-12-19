@@ -11,12 +11,6 @@ class ChatRequest(BaseModel):
         description="Identifica a conversa (UUID gerado pelo front a cada sessão).",
         examples=["550e8400-e29b-41d4-a716-446655440000"],
     )
-    user_id: str = Field(
-        default="usuario_teste",
-        description="Identifica o usuário de forma estável entre sessões. "
-                    "É o que permite a memória de longo prazo funcionar.",
-        examples=["usuario_teste"],
-    )
     pergunta: str = Field(
         ...,
         min_length=1,
@@ -74,11 +68,10 @@ class PerfilRequest(BaseModel):
     campos, e a resposta devolve o mesmo formato (é assim que a tela confirma
     o salvamento)."""
 
-    user_id: str = Field(
-        ...,
-        min_length=1,
-        description="Identificador estável do usuário, o mesmo que o chat usa.",
-        examples=["usuario_teste"],
+    user_id: str | None = Field(
+        default=None,
+        description="Ignorado na entrada: o perfil é sempre da conta logada. "
+                    "Na resposta, o id dessa conta.",
     )
     renda_mensal: float = Field(
         ..., gt=0, description="Número maior que zero.", examples=[6000]

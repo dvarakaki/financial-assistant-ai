@@ -60,8 +60,10 @@ Cada agente é montado com `langchain.agents.create_agent`; os especialistas fin
 ```
 fastAPI/
 ├── app/
-│   ├── main.py             # instancia o FastAPI, CORS, rotas e serve o frontend
-│   ├── auth.py             # login do chat web por cookie (POST /auth/login, /auth/logout, GET /auth/sessao)
+│   ├── main.py             # instancia o FastAPI, exige login, rotas e serve o frontend
+│   ├── auth.py             # contas do chat web: /auth/login, /auth/cadastro, /auth/logout, /auth/sessao, /auth/conta, /auth/senha
+│   ├── contas.py           # cadastro, login e sessões (tabelas usuarios e sessoes_login)
+│   ├── senhas.py           # Argon2id e as regras de senha
 │   ├── config.py           # único lugar que lê o .env
 │   ├── llms.py             # instâncias dos modelos (Gemini, Groq) e fallback
 │   ├── graph.py            # monta os agentes e o fluxo de uma pergunta (executar_fluxo_assessor)
@@ -189,18 +191,16 @@ O bot no WhatsApp usa o mesmo fluxo do `/chat`. A rota fica em `app/routes/whats
 Comportamento:
 - Só os números da lista são atendidos; os outros são ignorados.
 - Só mensagens de texto por enquanto (áudio, foto etc. recebem um aviso).
-- A conversa é encerrada após `WHATSAPP_SESSAO_MINUTOS` sem mensagens, e vira resumo na memória de longo prazo. O `user_id` é `wa_<telefone>`.
-- Com `PROTEGER_ROTAS_EXTERNAS=true` (padrão), quem chega pelo túnel ou por um deploy só alcança `/webhook/whatsapp` e `/health`; o chat web continua funcionando em `http://127.0.0.1:8000`. Com `ACESSO_WEB_SENHA` preenchida, o chat também abre de fora, com login (ver [Deploy no Render](#deploy-no-render)).
-
-Antes de liberar para outras pessoas: as tabelas `transactions` e `events` ainda não separam dados por usuário, e o Google Calendar usa uma conta só.
+- A conversa é encerrada após `WHATSAPP_SESSAO_MINUTOS` sem mensagens, e vira resumo na memória de longo prazo. Tudo o que chega pelo WhatsApp é da conta dona do servidor (ver [Contas](#contas)).
+- O webhook é a única rota aberta além de `/health` e das telas de login; o resto exige uma conta.
 
 ## Deploy no Render
 
 O repositório traz um `render.yaml` (Blueprint) e um `.python-version`.
 
 1. **MongoDB na nuvem**: o Render não enxerga o Mongo do seu computador. Crie um cluster gratuito (M0) no [MongoDB Atlas](https://www.mongodb.com/atlas), libere o acesso de qualquer IP (`0.0.0.0/0`, o plano gratuito do Render não tem IP fixo) e copie a connection string (`mongodb+srv://...`).
-2. Em [dashboard.render.com](https://dashboard.render.com): **New → Blueprint**, conecte este repositório e preencha as variáveis pedidas (as mesmas do `.env`, mais `MONGODB_URI` do Atlas e uma `ACESSO_WEB_SENHA` à sua escolha).
-3. Ao fim do build, o chat abre em `https://<nome-do-serviço>.onrender.com`. A tela de login pede usuário (`assessor`, ou o valor de `ACESSO_WEB_USUARIO`) e a senha; a sessão fica num cookie por 7 dias, e o botão de sair fica no menu lateral. Scripts e `curl` continuam podendo mandar HTTP Basic.
+2. Em [dashboard.render.com](https://dashboard.render.com): **New → Blueprint**, conecte este repositório e preencha as variáveis pedidas (as mesmas do `.env`, mais `MONGODB_URI` do Atlas e uma `ACESSO_WEB_SENHA` à sua escolha, que vira a primeira senha da conta dona).
+3. Ao fim do build, o chat abre em `https://<nome-do-serviço>.onrender.com/login.html`, onde dá para entrar ou criar uma conta (ver [Contas](#contas)).
 
 Observações:
 - No plano gratuito o serviço dorme após ~15 min sem acesso; a primeira requisição depois disso leva perto de um minuto.
@@ -208,14 +208,26 @@ Observações:
 - Google Agenda: conecte pelo app local (botão na Agenda); a permissão fica no Postgres e vale no Render, que só precisa de `GOOGLE_OAUTH_CLIENT_ID` e `GOOGLE_OAUTH_CLIENT_SECRET` (os do `gcp-oauth.keys.json`).
 - Para o WhatsApp, troque a *Callback URL* da Meta por `https://<nome-do-serviço>.onrender.com/webhook/whatsapp` e dispense o túnel.
 
+## Contas
+
+Cada pessoa cria a própria conta em `/login.html` (nome, e-mail e senha) e só vê os próprios lançamentos, eventos, quadro, metas, limites, conversas e perfil.
+
+- **Isolamento no banco**: toda tabela com dados de uma pessoa tem `user_id`, e o Postgres aplica Row-Level Security. As consultas do app rodam com o papel `assessoria_app` (sem `BYPASSRLS`) e com `app.user_id` da sessão; sem conta definida, nenhuma linha aparece e nenhuma é gravada. O MongoDB (conversas e perfil) e o Qdrant (memória) filtram por `user_id` no código.
+- **Migração automática**: ao subir, `app/infra/schema.py` cria o que falta, cria a **conta dona** (login `ACESSO_WEB_USUARIO`, primeira senha `ACESSO_WEB_SENHA`), passa para ela todos os dados de antes das contas e liga o isolamento. Rodar de novo não muda nada. O `schema.sql` da raiz é só referência do formato antigo.
+- **Conta dona**: é a única que usa o WhatsApp, o Google Agenda e o Monitoramento, porque o número e a agenda conectados são de uma pessoa só.
+- **Senhas**: Argon2id; mínimo de 8 caracteres, sem as senhas mais comuns. Trocar a senha encerra a sessão nos outros aparelhos.
+- **Sessão**: cookie `HttpOnly`, `SameSite=Lax` e `Secure` no HTTPS, válido por 7 dias; o banco guarda só o hash do token. Requisições que mudam dados precisam vir do próprio site (`Origin`), e login e cadastro têm limite de tentativas por IP e por e-mail.
+- **Cadastro**: aberto por padrão. `CADASTRO_ABERTO=false` fecha; `CADASTRO_CONVITE=<código>` exige o código para criar conta.
+
 ## Limitações conhecidas
 
-- **`session_id` identifica a conversa, não a pessoa**: o frontend sorteia um UUID novo a cada "nova conversa", então a memória de longo prazo só funciona enquanto o mesmo id for reutilizado entre sessões (ex.: via um `user_id` fixo, ainda não implementado no frontend).
 - **Fechar a aba não gera resumo**: só o botão "nova conversa" e a troca de conversa pelo histórico chamam `POST /sessions/{id}/encerrar`. Sem isso, a conversa fica salva (e aparece no histórico) mas invisível para a memória de longo prazo.
-- **Histórico só do chat web**: o menu lista as conversas do `user_id` padrão; as do WhatsApp (`wa_<telefone>`) não aparecem. Mensagens gravadas antes do histórico existir abrem sem hora e sem gráfico.
+- **Histórico**: o menu lista as conversas da conta que entrou. Mensagens gravadas antes do histórico existir abrem sem hora e sem gráfico.
 - **Tamanho dos prompts**: quando a cota do Gemini acaba, o especialista cai no Groq (`qwen/qwen3.8-27b`), que aceita 7.000 tokens de entrada por minuto. O pedido do especialista (prompt + esquema das tools) já ocupa uns 6.500, então o reserva só dá conta do primeiro passo de um turno curto; conversa longa ou turno com várias tools esbarra no limite. Ao mexer nos prompts ou nas tools, meça o tamanho antes.
 - **Metas e limites só pela conversa**: o painel mostra as metas e os limites, mas criar, alterar e remover é pelo assessor (os cartões abrem a conversa com o pedido escrito).
 - **Agenda sem repetição nem convidados**: os eventos são avulsos (nada de "toda segunda") e não mandam convite. Excluir só cancela (some da agenda e do assessor, mas a linha fica com `cancelado_em`).
+- **Contas sem e-mail de confirmação**: o app não manda e-mail, então não confirma o endereço no cadastro nem tem "esqueci minha senha". Quem esquecer a senha depende de quem cuida do servidor: `python -m scripts.redefinir_senha <e-mail>`, com o `DATABASE_URL` do banco em uso.
+- **Limites de tentativa em memória**: o contador de tentativas de login zera quando o serviço reinicia (no plano gratuito do Render, ao acordar).
 - **Google Agenda**: enquanto o app OAuth estiver em "Teste" no Google Cloud, o Google derruba a permissão a cada 7 dias (a Agenda avisa e pede para conectar de novo); em "Em produção" ela não vence. Evento do Google com convidados, ou criado por outra pessoa, só se lê aqui. De um evento que se repete, o que muda aqui vale só para aquele dia. Eventos que já tinham passado há mais de 7 dias quando a conta foi conectada não vão para o Google. O token de longo prazo fica no Postgres, sem criptografia própria.
 
 ## Licença

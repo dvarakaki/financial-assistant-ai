@@ -3,7 +3,7 @@ import json
 import queue
 import threading
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Request
 from fastapi.responses import StreamingResponse
 
 from app.ao_vivo import AoVivo
@@ -16,11 +16,11 @@ from app.schemas import ChatRequest, ChatResponse
 router= APIRouter(tags=["chat"])
 
 @router.post("/chat", response_model=ChatResponse)
-def conversar(requisicao: ChatRequest) -> ChatResponse:
+def conversar(requisicao: ChatRequest, request: Request) -> ChatResponse:
     """Uma mensagem do usuário, uma resposta do assessor."""
     ao_vivo = AoVivo()  # sem emitir: só guarda os gráficos do turno
     resposta = executar_fluxo_assessor(
-        requisicao.pergunta, requisicao.session_id, requisicao.user_id,
+        requisicao.pergunta, requisicao.session_id, request.state.usuario["id"],
         ao_vivo=ao_vivo,
     )
     return ChatResponse(resposta=resposta, graficos=ao_vivo.graficos)
@@ -55,7 +55,7 @@ _PING_SEGUNDOS = 8
 _FIM_DO_STREAM = object()
 
 
-def _eventos(requisicao: ChatRequest):
+def _eventos(requisicao: ChatRequest, usuario_id: str):
     """Roda o fluxo numa thread própria e entrega cada evento como uma linha
     de JSON. O fluxo é síncrono e guarda o turno e o nó em atributos de
     thread (app/observabilidade.py), então ele inteiro roda nessa thread; a
@@ -70,7 +70,7 @@ def _eventos(requisicao: ChatRequest):
         ao_vivo = AoVivo(fila.put)
         try:
             resposta = executar_fluxo_assessor(
-                requisicao.pergunta, requisicao.session_id, requisicao.user_id,
+                requisicao.pergunta, requisicao.session_id, usuario_id,
                 ao_vivo=ao_vivo,
             )
             fila.put({"type": "resposta", "texto": resposta})
@@ -98,14 +98,14 @@ def _eventos(requisicao: ChatRequest):
 
 
 @router.post("/chat/stream")
-def conversar_ao_vivo(requisicao: ChatRequest) -> StreamingResponse:
+def conversar_ao_vivo(requisicao: ChatRequest, request: Request) -> StreamingResponse:
     """A mesma conversa do POST /chat, contada enquanto acontece.
 
     A resposta é NDJSON (um JSON por linha): os passos do fluxo e das tools,
     o resumo do raciocínio do Gemini e, por último, o texto já conferido pelo
     juiz. Os tipos de evento estão em app/ao_vivo.py."""
     return StreamingResponse(
-        _eventos(requisicao),
+        _eventos(requisicao, request.state.usuario["id"]),
         media_type="application/x-ndjson",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
     )

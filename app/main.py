@@ -1,8 +1,13 @@
+import logging
+import threading
+from contextlib import asynccontextmanager
 from urllib.parse import quote
 
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
+from starlette.concurrency import run_in_threadpool
+
 from app.routes.chat import router as chat_router
 from app.config import validar_config
 from app.routes.sessions import router as sessions_router
@@ -12,26 +17,60 @@ from app.routes.quadro import router as quadro_router
 from app.routes.financeiro import router as financeiro_router
 from app.routes.agenda import router as agenda_router
 from app.routes.google import router as google_router
-from fastapi.middleware.cors import CORSMiddleware
 from app.routes.whatsapp import router as whatsapp_router
 from app.auth import (
-    eh_externo,
-    login_configurado,
+    ROTAS_ABERTAS,
+    origem_aceita,
     router as auth_router,
-    usuario_autenticado,
+    usuario_da_requisicao,
 )
-from app.config import (
-    FRONTEND_DIR,
-    PROTEGER_ROTAS_EXTERNAS,
-)
+from app.config import FRONTEND_DIR
+from app.infra.db import definir_usuario, restaurar_usuario
+
+log = logging.getLogger(__name__)
 
 for _problema in validar_config():
     print(f"[config] ATENÇÃO: {_problema}")
-    
+
+
+def _preparar_banco() -> None:
+    """Migra o Postgres (contas e isolamento por conta) e passa para a conta
+    do dono as conversas e o perfil gravados antes das contas existirem.
+    Numa thread: o servidor sobe mesmo com o banco demorando, e a primeira
+    requisição que precisar do Postgres espera a migração terminar."""
+    try:
+        from app.contas import dono_id
+        from app.infra.schema import garantir_schema
+
+        garantir_schema()
+        dono = dono_id()
+        print("[contas] esquema pronto; isolamento por conta ativo")
+    except Exception as erro:
+        print(f"[contas] ATENÇÃO: migração do Postgres falhou: {type(erro).__name__}: {erro}")
+        return
+    if not dono:
+        return
+    try:
+        from app.memory import adotar_dados_antigos
+        from app.perfil import adotar_perfil_antigo
+
+        adotar_dados_antigos(dono)
+        adotar_perfil_antigo(dono)
+    except Exception as erro:
+        print(f"[contas] dados antigos do Mongo/Qdrant não migraram agora: {type(erro).__name__}: {erro}")
+
+
+@asynccontextmanager
+async def _ciclo(_app: FastAPI):
+    threading.Thread(target=_preparar_banco, name="preparar-banco", daemon=True).start()
+    yield
+
+
 app = FastAPI(
     title="AssessorIA",
     description="Assessor financeiro e de agenda com LangChain e LangGraph",
-    version="0.1.0",
+    version="0.2.0",
+    lifespan=_ciclo,
 )
 
 app.include_router(chat_router)
@@ -45,12 +84,23 @@ app.include_router(google_router)
 app.include_router(whatsapp_router)
 app.include_router(auth_router)
 
-# /sobre.html e /privacidade.html são a página inicial e a política de
-# privacidade que o Google exige, abertas, para publicar o app OAuth.
-_ROTAS_PUBLICAS = ("/webhook/whatsapp", "/health", "/sobre.html", "/privacidade.html")
-# A tela de login e o que ela carrega (CSS, JS, ícone): abertos para quem
-# ainda não entrou, mas só quando o login está configurado.
-_ROTAS_DO_LOGIN = ("/auth/", "/assets/", "/login.html", "/favicon.ico")
+# Abertas sem login. /sobre.html e /privacidade.html são a página inicial e a
+# política de privacidade que o Google exige, abertas, para publicar o app
+# OAuth. A tela de login e o que ela carrega (CSS, JS, ícone) também.
+_ROTAS_PUBLICAS = (
+    "/health", "/webhook/whatsapp", "/sobre.html", "/privacidade.html",
+    "/login.html", "/assets/", "/favicon.ico", *ROTAS_ABERTAS,
+)
+
+
+def _publica(caminho: str) -> bool:
+    for rota in _ROTAS_PUBLICAS:
+        if rota.endswith("/"):
+            if caminho.startswith(rota):
+                return True
+        elif caminho in (rota, rota + "/"):
+            return True
+    return False
 
 
 def _pedir_login(request: Request):
@@ -63,42 +113,71 @@ def _pedir_login(request: Request):
     return JSONResponse(status_code=401, content={"detail": "Login necessário."})
 
 
+_CABECALHOS_DE_SEGURANCA = {
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "DENY",
+    "Referrer-Policy": "same-origin",
+    "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
+}
+
+
 @app.middleware("http")
-async def proteger_rotas_externas(request: Request, call_next):
-    """Quem chega de fora (túnel ou Render) só passa direto para o webhook do
-    WhatsApp e o /health. O resto pede login se ACESSO_WEB_SENHA estiver
-    preenchida; sem ela, some (404) enquanto PROTEGER_ROTAS_EXTERNAS valer."""
+async def exigir_login(request: Request, call_next):
+    """Toda rota e toda tela pedem uma sessão válida, de qualquer lugar (o
+    acesso local sem senha acabou: cada conta tem os próprios dados).
+
+    A conta da sessão vai para request.state.usuario e para a ContextVar que
+    app/infra/db.py usa para prender a conexão do Postgres a essa conta."""
     caminho = request.url.path
-    if eh_externo(request) and not caminho.startswith(_ROTAS_PUBLICAS):
-        if login_configurado():
-            if not caminho.startswith(_ROTAS_DO_LOGIN) and not usuario_autenticado(request):
-                return _pedir_login(request)
-        elif PROTEGER_ROTAS_EXTERNAS:
-            return JSONResponse(status_code=404, content={"detail": "Not Found"})
-    resposta = await call_next(request)
+    if not caminho.startswith("/webhook/") and not origem_aceita(request):
+        return JSONResponse(status_code=403, content={"detail": "Pedido recusado: veio de outro site."})
+
+    usuario = None
+    if not _publica(caminho):
+        try:
+            usuario = await run_in_threadpool(usuario_da_requisicao, request)
+        except Exception as erro:
+            log.exception("login: não consegui conferir a sessão: %s", erro)
+            return JSONResponse(
+                status_code=503,
+                content={"detail": "Não consegui conferir o seu login agora. Tente de novo em instantes."},
+            )
+        if not usuario:
+            return _pedir_login(request)
+    request.state.usuario = usuario
+
+    marca = definir_usuario(usuario["id"] if usuario else None)
+    try:
+        resposta = await call_next(request)
+    finally:
+        restaurar_usuario(marca)
+
+    for nome, valor in _CABECALHOS_DE_SEGURANCA.items():
+        resposta.headers.setdefault(nome, valor)
+    if request.headers.get("x-forwarded-proto", "").split(",")[0].strip() == "https":
+        resposta.headers.setdefault("Strict-Transport-Security", "max-age=31536000")
     # Tela (HTML, CSS, JS): o navegador confere a versão a cada carga (um 304
     # barato, pelo ETag). Sem isso, depois de um deploy ele podia juntar um
     # chat.js novo com um chat.css velho do cache.
     if caminho == "/" or caminho.startswith("/assets/") or caminho.endswith(".html"):
         resposta.headers.setdefault("Cache-Control", "no-cache")
+    elif usuario:
+        # Resposta com dados de uma conta não fica em cache compartilhado.
+        resposta.headers.setdefault("Cache-Control", "private, no-store")
     return resposta
 
 
 @app.get("/health")
 def health() -> dict:
+    from app.infra import schema
+
     problemas = validar_config()
     return {
         "status": "ok",
+        "banco": schema.estado,
         "problemas_de_configuracao": problemas
     }
 
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=False,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
 
 if (FRONTEND_DIR / "index.html").exists():
     app.mount("/", StaticFiles(directory=FRONTEND_DIR, html=True), name="frontend")

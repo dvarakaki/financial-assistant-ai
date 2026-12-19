@@ -107,3 +107,24 @@ def buscar_restricoes(user_id: str, busca: str, limite: int = 3) -> list[str]:
         limit=limite,
     )
     return [ponto.payload["texto"] for ponto in resultados.points]
+
+
+def adotar_perfil_antigo(dono_id: str) -> None:
+    """O perfil gravado antes das contas ("usuario_teste") é do dono do
+    servidor. Só passa se a conta do dono ainda não tiver perfil."""
+    if col_perfis.find_one({"user_id": dono_id}, {"_id": 1}):
+        return
+    if not col_perfis.find_one({"user_id": "usuario_teste"}, {"_id": 1}):
+        return
+    # Qdrant antes do Mongo: se ele falhar, o perfil continua "usuario_teste"
+    # e a próxima subida tenta de novo, sem deixar as restrições para trás.
+    qdrant.set_payload(
+        collection_name=COLLECTION_PERFIL_RESTRICOES,
+        payload={"user_id": dono_id},
+        points=models.Filter(must=[
+            models.FieldCondition(key="user_id", match=models.MatchValue(value="usuario_teste")),
+        ]),
+    )
+    col_perfis.update_one({"user_id": "usuario_teste"}, {"$set": {"user_id": dono_id}})
+    print("[contas] o perfil financeiro antigo passou para a conta do dono")
+
