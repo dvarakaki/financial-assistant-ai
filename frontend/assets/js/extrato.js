@@ -8,7 +8,7 @@
 (function () {
   'use strict';
 
-  const { api, API_BASE, icon, pintarIcones, parametros, gravarParametros } = window.UI;
+  const { api, API_BASE, icon, pintarIcones, parametros, gravarParametros, toast } = window.UI;
   const BRL = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
   const NUM = new Intl.NumberFormat('pt-BR');
   const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
@@ -329,14 +329,157 @@
     corrigir.type = 'button';
     corrigir.innerHTML = icon('square-pen');
     const resumo = `${l.descricao}, ${entrada ? 'entrada' : 'saída'} de ${BRL.format(l.valor)} em ${dataCurta(l.dia)}`;
-    corrigir.setAttribute('aria-label', `Corrigir com o assessor: ${resumo}`);
-    corrigir.title = 'Corrigir ou apagar com o assessor';
-    corrigir.addEventListener('click', () => {
-      perguntarAoAssessor(`Quero corrigir o lançamento id ${l.id} (${resumo}): `);
-    });
+    corrigir.setAttribute('aria-label', `Editar ou apagar: ${resumo}`);
+    corrigir.title = 'Editar ou apagar';
+    corrigir.addEventListener('click', () => abrirJanela(l));
     item.append(icone, textos, lado, corrigir);
     return item;
   }
+
+  /* ------------------------------------------------ criar, editar, apagar */
+  const janela = $('janela-lancamento');
+  const formLanc = $('form-lancamento');
+  const campoValor = $('lanc-valor');
+  const campoDia = $('lanc-dia');
+  const campoDescricao = $('lanc-descricao');
+  const campoCat = $('lanc-categoria');
+  const campoForma = $('lanc-forma');
+  const grupoTipoLanc = $('lanc-tipo');
+  const erroLanc = $('lanc-erro');
+  const botaoSalvar = $('lanc-salvar');
+  const botaoExcluir = $('lanc-excluir');
+  let editando = null;          // o lançamento aberto, ou null se é um novo
+  let tipoLanc = 'saidas';
+  let categoriasNomes = [];
+
+  function hojeISO() { const h = hoje(); return iso(h.ano, h.mes, h.dia); }
+
+  function marcarTipoLanc(tipo) {
+    tipoLanc = tipo;
+    grupoTipoLanc.style.setProperty('--seg', tipo === 'saidas' ? '0' : '1');
+    grupoTipoLanc.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.tipo === tipo)));
+  }
+
+  function mostrarErro(texto) {
+    erroLanc.textContent = texto || '';
+    erroLanc.hidden = !texto;
+  }
+
+  // "1.234,56", "1234.56" e "32" viram número; qualquer outra coisa, NaN.
+  function lerValor(texto) {
+    let t = texto.trim().replace(/^R\$\s*/i, '').replace(/\s/g, '');
+    if (!t) return NaN;
+    if (t.includes(',')) t = t.replace(/\./g, '').replace(',', '.');
+    return /^\d+(\.\d{1,2})?$/.test(t) ? Number(t) : NaN;
+  }
+
+  async function garantirCategorias() {
+    if (categoriasNomes.length) return;
+    try {
+      const resposta = await api('/financeiro/categorias');
+      const corpo = await resposta.json();
+      if (resposta.ok) categoriasNomes = corpo.categorias || [];
+    } catch { /* usa as que o extrato já conhece */ }
+    if (!categoriasNomes.length) categoriasNomes = [...campoCategoria.options].map((o) => o.value).filter(Boolean);
+  }
+
+  async function abrirJanela(lancamento = null) {
+    editando = lancamento;
+    await garantirCategorias();
+    campoCat.replaceChildren(...categoriasNomes.map((n) => new Option(n[0].toUpperCase() + n.slice(1), n)));
+    mostrarErro('');
+    $('lanc-titulo').textContent = lancamento ? `Lançamento ${lancamento.id}` : 'Novo lançamento';
+    botaoExcluir.hidden = !lancamento;
+    botaoExcluir.classList.remove('is-confirmando');
+    botaoExcluir.querySelector('span:last-child').textContent = 'Apagar';
+    marcarTipoLanc(lancamento ? lancamento.tipo : 'saidas');
+    campoValor.value = lancamento ? String(lancamento.valor.toFixed(2)).replace('.', ',') : '';
+    campoDia.value = lancamento ? lancamento.dia : hojeISO();
+    campoDescricao.value = lancamento ? lancamento.descricao : '';
+    campoForma.value = lancamento?.forma || '';
+    const nomeCat = (lancamento?.categoria || 'Outros').toLowerCase();
+    campoCat.value = categoriasNomes.find((n) => n.toLowerCase() === nomeCat) || 'outros';
+    janela.showModal();
+    pintarIcones();
+    requestAnimationFrame(() => { grupoTipoLanc.classList.add('is-pronto'); campoValor.focus(); });
+  }
+
+  function fecharJanela() {
+    if (!janela.open) return;
+    janela.classList.add('is-fechando');
+    setTimeout(() => { janela.close(); janela.classList.remove('is-fechando'); }, 160);
+  }
+
+  async function enviar(metodo, caminho, corpo) {
+    const resposta = await api(caminho, {
+      method: metodo,
+      headers: corpo ? { 'Content-Type': 'application/json' } : undefined,
+      body: corpo ? JSON.stringify(corpo) : undefined,
+    });
+    const dados = await resposta.json().catch(() => null);
+    if (!resposta.ok) {
+      const detalhe = dados?.detail;
+      throw new Error(typeof detalhe === 'string' ? detalhe : 'Não consegui salvar. Confira os campos e tente de novo.');
+    }
+    return dados;
+  }
+
+  formLanc.addEventListener('submit', async (evento) => {
+    evento.preventDefault();
+    const valor = lerValor(campoValor.value);
+    if (!(valor > 0)) { mostrarErro('Informe um valor maior que zero, como 32,50.'); campoValor.focus(); return; }
+    if (!DATA_VALIDA.test(campoDia.value)) { mostrarErro('Escolha o dia do lançamento.'); campoDia.focus(); return; }
+    const corpo = {
+      tipo: tipoLanc, valor, dia: campoDia.value,
+      categoria: campoCat.value,
+      descricao: campoDescricao.value.trim() || null,
+      forma: campoForma.value.trim() || null,
+    };
+    botaoSalvar.disabled = true;
+    mostrarErro('');
+    try {
+      await (editando
+        ? enviar('PUT', `/financeiro/lancamentos/${editando.id}`, corpo)
+        : enviar('POST', '/financeiro/lancamentos', corpo));
+      fecharJanela();
+      toast({ tipo: 'ok', titulo: editando ? 'Lançamento atualizado' : 'Lançamento criado' });
+      carregar();
+    } catch (erro) {
+      mostrarErro(erro.message);
+    } finally {
+      botaoSalvar.disabled = false;
+    }
+  });
+
+  // Apagar pede um segundo clique no mesmo botão.
+  botaoExcluir.addEventListener('click', async () => {
+    if (!editando) return;
+    const rotulo = botaoExcluir.querySelector('span:last-child');
+    if (!botaoExcluir.classList.contains('is-confirmando')) {
+      botaoExcluir.classList.add('is-confirmando');
+      rotulo.textContent = 'Confirmar';
+      return;
+    }
+    botaoExcluir.disabled = true;
+    try {
+      await enviar('DELETE', `/financeiro/lancamentos/${editando.id}`);
+      fecharJanela();
+      toast({ tipo: 'ok', titulo: 'Lançamento apagado' });
+      carregar();
+    } catch (erro) {
+      mostrarErro(erro.message);
+    } finally {
+      botaoExcluir.disabled = false;
+    }
+  });
+
+  grupoTipoLanc.addEventListener('click', (evento) => {
+    const botao = evento.target.closest('button[data-tipo]');
+    if (botao) marcarTipoLanc(botao.dataset.tipo);
+  });
+  janela.querySelectorAll('[data-fechar]').forEach((b) => b.addEventListener('click', fecharJanela));
+  janela.addEventListener('click', (evento) => { if (evento.target === janela) fecharJanela(); });
+  $('novo-lancamento').addEventListener('click', () => abrirJanela());
 
   /* ------------------------------------------------ eventos */
   function mudou() {

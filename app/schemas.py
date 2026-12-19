@@ -243,3 +243,42 @@ class EventoEdicao(BaseModel):
             if campo in self.model_fields_set and getattr(self, campo) is None:
                 raise ValueError(f"{campo} não pode ficar vazio.")
         return self
+
+
+class LancamentoNovo(BaseModel):
+    """POST /financeiro/lancamentos: um lançamento digitado na tela Extrato."""
+
+    tipo: Literal["entradas", "saidas"]
+    valor: float = Field(gt=0, le=1_000_000_000)
+    dia: date
+    categoria: str | None = Field(default=None, max_length=64)
+    descricao: str | None = Field(default=None, max_length=200)
+    forma: str | None = Field(default=None, max_length=32)
+
+    @field_validator("categoria", "descricao", "forma", mode="before")
+    @classmethod
+    def _aparar(cls, valor):
+        return _aparar_texto(valor)
+
+
+class LancamentoEdicao(BaseModel):
+    """PUT /financeiro/lancamentos/{id}: só os campos enviados mudam."""
+
+    tipo: Literal["entradas", "saidas"] | None = None
+    valor: float | None = Field(default=None, gt=0, le=1_000_000_000)
+    dia: date | None = None
+    categoria: str | None = Field(default=None, max_length=64)
+    descricao: str | None = Field(default=None, max_length=200)
+    forma: str | None = Field(default=None, max_length=32)
+
+    @field_validator("categoria", "descricao", "forma", mode="before")
+    @classmethod
+    def _aparar(cls, valor):
+        return _aparar_texto(valor)
+
+    @model_validator(mode="after")
+    def _sem_vazios_obrigatorios(self) -> "LancamentoEdicao":
+        for campo in ("tipo", "valor", "dia"):
+            if campo in self.model_fields_set and getattr(self, campo) is None:
+                raise ValueError(f"{campo} não pode ficar vazio.")
+        return self

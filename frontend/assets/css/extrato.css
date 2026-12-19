@@ -103,3 +103,8 @@
   .mov.recente { grid-template-columns: 34px minmax(0, 1fr) auto 28px; gap: 10px; }
   .mov__corrigir { opacity: 1; }
 }
+
+/* Janela de novo lançamento / edição: tipo com duas opções */
+#lanc-tipo { grid-template-columns: repeat(2, 1fr); }
+#lanc-tipo::before { width: calc((100% - 8px) / 2); }
+.modal__pe .modal__excluir { margin-right: 4px; }
