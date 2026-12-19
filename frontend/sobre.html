@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="description" content="AssessorIA: assistente com IA para finanças pessoais e agenda, com integração opcional ao Google Agenda." />
+  <title>AssessorIA · Assistente de finanças e agenda</title>
+  <link rel="icon" href="favicon.ico?v=2" sizes="32x32" />
+  <style>
+    :root { color-scheme: light dark; --bg:#F6F7F9; --fg:#14181F; --mut:#5B6472; --card:#fff; --line:#E3E6EB; --acc:#1F6FEB; }
+    @media (prefers-color-scheme: dark) { :root { --bg:#0B0E13; --fg:#E8EBF0; --mut:#9AA3B2; --card:#12161D; --line:#232A35; --acc:#6EA8FF; } }
+    * { box-sizing: border-box; }
+    body { margin:0; background:var(--bg); color:var(--fg); font:16px/1.65 "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif; }
+    main { max-width: 760px; margin: 0 auto; padding: 48px 20px 64px; }
+    .marca { font-weight:700; font-size:1.1rem; }
+    .marca b { color: var(--acc); }
+    h1 { font-size: 2.1rem; line-height:1.2; margin: 16px 0 10px; }
+    h2 { font-size: 1.2rem; margin: 32px 0 8px; }
+    .mut { color: var(--mut); }
+    a { color: var(--acc); }
+    .grade { display:grid; gap:12px; grid-template-columns: repeat(auto-fit,minmax(220px,1fr)); margin-top:12px; }
+    .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:14px 16px; }
+    .card strong { display:block; margin-bottom:4px; }
+    .btn { display:inline-block; margin-top:18px; padding:10px 18px; border-radius:10px; background:var(--acc); color:#fff; text-decoration:none; font-weight:600; }
+    @media (prefers-color-scheme: dark) { .btn { color:#0B0E13; } }
+    footer { margin-top:40px; padding-top:16px; border-top:1px solid var(--line); font-size:.92rem; }
+  </style>
+</head>
+<body>
+<main>
+  <div class="marca">Assessor<b>IA</b></div>
+  <h1>Suas finanças e sua agenda, com um assessor que conhece você.</h1>
+  <p class="mut">O AssessorIA é um assistente com inteligência artificial para organizar gastos, metas e compromissos conversando, pelo navegador ou pelo WhatsApp.</p>
+
+  <div class="grade">
+    <div class="card"><strong>Gastos e saldo em dia</strong>Registre despesas conversando e acompanhe o mês.</div>
+    <div class="card"><strong>Conselhos com base no seu perfil</strong>Recomendações que respeitam renda, horizonte e restrições.</div>
+    <div class="card"><strong>Agenda organizada</strong>Consulte e marque compromissos, com sincronização opcional com o Google Agenda.</div>
+  </div>
+
+  <h2>Google Agenda</h2>
+  <p>Se você escolher conectar a sua conta Google, o aplicativo lê e cria eventos no seu Google Agenda somente quando você pede no chat. Você pode desconectar quando quiser. Detalhes na <a href="privacidade.html">política de privacidade</a>.</p>
+
+  <a class="btn" href="login.html">Entrar</a>
+
+  <footer class="mut">
+    <a href="privacidade.html">Política de privacidade</a>
+  </footer>
+</main>
+</body>
+</html>

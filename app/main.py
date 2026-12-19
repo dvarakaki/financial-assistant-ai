@@ -45,7 +45,9 @@ app.include_router(google_router)
 app.include_router(whatsapp_router)
 app.include_router(auth_router)
 
-_ROTAS_PUBLICAS = ("/webhook/whatsapp", "/health")
+# /sobre.html e /privacidade.html são a página inicial e a política de
+# privacidade que o Google exige, abertas, para publicar o app OAuth.
+_ROTAS_PUBLICAS = ("/webhook/whatsapp", "/health", "/sobre.html", "/privacidade.html")
 # A tela de login e o que ela carrega (CSS, JS, ícone): abertos para quem
 # ainda não entrou, mas só quando o login está configurado.
 _ROTAS_DO_LOGIN = ("/auth/", "/assets/", "/login.html", "/favicon.ico")
