@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="description" content="Política de privacidade do AssessorIA: quais dados são usados, para quê, onde ficam e como apagá-los." />
+  <title>Política de privacidade · AssessorIA</title>
+  <link rel="icon" href="favicon.ico?v=2" sizes="32x32" />
+  <style>
+    :root { color-scheme: light dark; --bg:#F6F7F9; --fg:#14181F; --mut:#5B6472; --card:#fff; --line:#E3E6EB; --acc:#1F6FEB; }
+    @media (prefers-color-scheme: dark) { :root { --bg:#0B0E13; --fg:#E8EBF0; --mut:#9AA3B2; --card:#12161D; --line:#232A35; --acc:#6EA8FF; } }
+    * { box-sizing: border-box; }
+    body { margin:0; background:var(--bg); color:var(--fg); font:16px/1.65 "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif; }
+    main { max-width: 760px; margin: 0 auto; padding: 40px 20px 64px; }
+    header { margin-bottom: 28px; }
+    .marca { font-weight:700; font-size:1.1rem; letter-spacing:.2px; }
+    .marca b { color: var(--acc); }
+    h1 { font-size: 2rem; line-height:1.2; margin: 14px 0 6px; }
+    h2 { font-size: 1.2rem; margin: 32px 0 8px; }
+    p, li { color: var(--fg); }
+    .mut { color: var(--mut); font-size:.92rem; }
+    ul { padding-left: 1.2rem; }
+    li { margin: 4px 0; }
+    a { color: var(--acc); }
+    .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:16px 18px; margin:16px 0; }
+    footer { margin-top: 40px; padding-top: 16px; border-top:1px solid var(--line); }
+  </style>
+</head>
+<body>
+<main>
+  <header>
+    <div class="marca">Assessor<b>IA</b></div>
+    <h1>Política de privacidade</h1>
+    <p class="mut">Última atualização: 19 de dezembro de 2026</p>
+  </header>
+
+  <p>O AssessorIA é um assistente com inteligência artificial para finanças pessoais e agenda, acessado por um chat na web e pelo WhatsApp. Esta página explica quais dados o aplicativo usa, para quê, onde ficam guardados e como você pode apagá-los.</p>
+
+  <h2>1. Quais dados usamos</h2>
+  <ul>
+    <li><strong>Conversas:</strong> as mensagens trocadas com o assistente e os resumos gerados delas.</li>
+    <li><strong>Perfil financeiro:</strong> renda, gastos, horizonte de investimento, perfil de risco e restrições que você informa.</li>
+    <li><strong>Lançamentos e metas:</strong> despesas, receitas e metas que você registra.</li>
+    <li><strong>WhatsApp:</strong> o número de telefone e o texto das mensagens, apenas de números previamente autorizados.</li>
+    <li><strong>Google Agenda</strong> (somente se você conectar a sua conta): veja a seção 2.</li>
+  </ul>
+
+  <h2>2. Uso dos dados do Google</h2>
+  <p>Ao conectar a sua conta Google, o AssessorIA solicita acesso ao Google Agenda (escopos <code>calendar</code> e <code>calendar.events</code>) para:</p>
+  <ul>
+    <li>ler os seus compromissos, quando você pede para consultar a agenda;</li>
+    <li>criar, alterar ou apagar eventos, somente quando você pede isso no chat.</li>
+  </ul>
+  <p>Guardamos apenas o token de acesso que o Google emite, para manter a conexão ativa. Ele fica no nosso banco de dados e é apagado quando você desconecta a conta. Os dados do Google Agenda não são vendidos, não são usados para publicidade e não são compartilhados com terceiros, exceto o necessário para responder ao seu pedido (veja a seção 4).</p>
+  <div class="card">
+    O uso e a transferência, para qualquer outro aplicativo, de informações recebidas das APIs do Google seguirão a
+    <a href="https://developers.google.com/terms/api-services-user-data-policy" rel="noopener">Política de Dados do Usuário dos Serviços de API do Google</a>,
+    incluindo os requisitos de Uso Limitado.
+  </div>
+
+  <h2>3. Onde os dados ficam</h2>
+  <ul>
+    <li>MongoDB Atlas: histórico e resumos das conversas.</li>
+    <li>PostgreSQL: lançamentos, metas, agenda local e o token do Google.</li>
+    <li>Qdrant: memória de longo prazo (trechos vetorizados de resumos e restrições do perfil).</li>
+    <li>Render: hospedagem da aplicação.</li>
+  </ul>
+  <p>Todos são serviços de nuvem com conexão criptografada. O acesso ao chat exige usuário e senha.</p>
+
+  <h2>4. Compartilhamento</h2>
+  <p>Para gerar as respostas, o texto da conversa e os dados necessários ao pedido (por exemplo, compromissos que você pediu para consultar) são enviados a provedores de modelos de linguagem, como o Google Gemini e o Groq. Eles processam o conteúdo apenas para responder. Fora isso, não vendemos nem compartilhamos seus dados com terceiros.</p>
+
+  <h2>5. Retenção e exclusão</h2>
+  <ul>
+    <li>Você pode apagar uma conversa pelo próprio aplicativo; isso remove o histórico e os resumos dela.</li>
+    <li>Você pode desconectar o Google Agenda a qualquer momento no aplicativo, ou revogar o acesso em
+      <a href="https://myaccount.google.com/permissions" rel="noopener">myaccount.google.com/permissions</a>.</li>
+    <li>Para apagar todos os seus dados, peça pelo contato abaixo.</li>
+  </ul>
+
+  <h2>6. Segurança</h2>
+  <p>As conexões usam HTTPS, as credenciais ficam em variáveis de ambiente do servidor (nunca no código) e as respostas passam por verificações antes de chegar a você. Nenhum sistema é totalmente imune a falhas, por isso não informe senhas bancárias ou dados de cartão no chat.</p>
+
+  <h2>7. Aviso</h2>
+  <p>O AssessorIA é um assistente com IA e não substitui um profissional financeiro licenciado. Confira as informações importantes antes de decidir.</p>
+
+  <h2>8. Contato</h2>
+  <p>Dúvidas ou pedidos sobre seus dados: <a href="mailto:daviarakaki1@gmail.com">daviarakaki1@gmail.com</a>.</p>
+
+  <footer class="mut">
+    <a href="sobre.html">Sobre o AssessorIA</a> · <a href="login.html">Entrar</a>
+  </footer>
+</main>
+</body>
+</html>
