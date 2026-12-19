@@ -1,3 +1,4 @@
+import contextvars
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timedelta
 from typing import Optional, List
@@ -99,7 +100,8 @@ def _ler_google(de: Optional[date], ate: Optional[date], texto: Optional[str], l
     ate = ate or (de + timedelta(days=365) if not texto or de > hoje else hoje + timedelta(days=365))
     if ate < de:
         return None
-    return _pool_google.submit(google_agenda.buscar, de, ate, texto, limite)
+    # copy_context: a thread do pool não herda a conta do turno sozinha.
+    return _pool_google.submit(contextvars.copy_context().run, google_agenda.buscar, de, ate, texto, limite)
 
 
 #############

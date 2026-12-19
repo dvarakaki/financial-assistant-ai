@@ -127,3 +127,36 @@
   .conta__opcao--perigo { flex-direction: row; flex-wrap: wrap; align-items: center; }
   .conta__opcao--perigo .conta__perigo { width: 100%; justify-content: center; }
 }
+
+/* =========================================================
+   Conta: nome, e-mail e segurança
+   ========================================================= */
+.conta__form { display: flex; flex-direction: column; }
+.conta__campos {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  padding: 18px 18px 16px;
+}
+.conta__campo-largo { grid-column: 1 / -1; }
+.conta__pe-form {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 18px;
+  border-top: 1px solid var(--border);
+  background: var(--surface-2);
+}
+.conta__pe-form .conta__desc { min-width: 0; }
+.conta__pe-form .conta__desc.is-erro { color: var(--danger-text); }
+.conta__opcao--linha { border-top: 1px solid var(--border); }
+
+/* ícone da janela de senha: neutro, não vermelho como o de apagar */
+.janela__icone--neutro { background: var(--surface-3); color: var(--text-2); }
+
+@media (max-width: 640px) {
+  .conta__campos { grid-template-columns: 1fr; padding: 16px; }
+  .conta__pe-form { flex-wrap: wrap; padding: 12px 16px; }
+  .conta__pe-form .btn { width: 100%; justify-content: center; }
+}

@@ -15,7 +15,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="assets/css/base.css?v=5" />
-  <link rel="stylesheet" href="assets/css/conta.css" />
+  <link rel="stylesheet" href="assets/css/conta.css?v=2" />
 </head>
 <body data-page="conta">
   <a class="skip-link" href="#conteudo">Pular para o conteúdo</a>
@@ -51,6 +51,57 @@
             <button class="btn btn--secondary btn--sm conta__sair" type="button" data-logout hidden>
               <span data-icon="log-out"></span>Sair
             </button>
+          </section>
+
+          <!-- conta: nome e e-mail -->
+          <section class="conta__grupo" aria-labelledby="titulo-conta">
+            <h2 class="conta__rotulo" id="titulo-conta">Conta</h2>
+            <form class="card conta__caixa conta__form" id="form-dados" novalidate>
+              <div class="conta__campos">
+                <div class="field">
+                  <label class="label" for="dados-nome">Nome</label>
+                  <input class="input" id="dados-nome" name="nome" type="text" autocomplete="name" maxlength="80" aria-describedby="erro-dados-nome" />
+                  <p class="field-error" id="erro-dados-nome" hidden></p>
+                </div>
+                <div class="field">
+                  <label class="label" for="dados-email">E-mail (usado para entrar)</label>
+                  <input class="input" id="dados-email" name="email" type="email" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="254" aria-describedby="erro-dados-email" />
+                  <p class="field-error" id="erro-dados-email" hidden></p>
+                </div>
+                <div class="field conta__campo-largo" id="campo-dados-senha" hidden>
+                  <label class="label" for="dados-senha">Senha atual, para confirmar o e-mail novo</label>
+                  <input class="input" id="dados-senha" name="senha_atual" type="password" autocomplete="current-password" maxlength="128" aria-describedby="erro-dados-senha" />
+                  <p class="field-error" id="erro-dados-senha" hidden></p>
+                </div>
+              </div>
+              <div class="conta__pe-form">
+                <p class="conta__desc" id="dados-status" aria-live="polite"></p>
+                <button class="btn btn--primary btn--sm" type="submit" id="dados-salvar" disabled>Salvar</button>
+              </div>
+            </form>
+          </section>
+
+          <!-- segurança: senha e aparelhos -->
+          <section class="conta__grupo" aria-labelledby="titulo-seguranca">
+            <h2 class="conta__rotulo" id="titulo-seguranca">Segurança</h2>
+            <div class="card conta__caixa conta__lista">
+              <div class="conta__opcao">
+                <span class="conta__icone conta__icone--neutro" data-icon="key"></span>
+                <div class="conta__texto">
+                  <span class="conta__titulo">Senha</span>
+                  <span class="conta__desc">Trocar a senha encerra a sessão em todos os outros aparelhos.</span>
+                </div>
+                <button class="btn btn--secondary btn--sm" type="button" id="senha-abrir">Trocar senha…</button>
+              </div>
+              <div class="conta__opcao conta__opcao--linha">
+                <span class="conta__icone conta__icone--neutro" data-icon="monitor"></span>
+                <div class="conta__texto">
+                  <span class="conta__titulo">Aparelhos conectados</span>
+                  <span class="conta__desc" id="sessoes-desc">Lendo suas sessões…</span>
+                </div>
+                <button class="btn btn--secondary btn--sm" type="button" id="sessoes-sair" disabled>Sair dos outros</button>
+              </div>
+            </div>
           </section>
 
           <!-- aparência -->
@@ -89,7 +140,7 @@
                 </span>
                 <span class="conta__seta" data-icon="chevron-right" aria-hidden="true"></span>
               </a>
-              <a class="conta__item" href="monitor.html">
+              <a class="conta__item" href="monitor.html" data-so-dono hidden>
                 <span class="conta__icone conta__icone--neutro" data-icon="activity"></span>
                 <span class="conta__texto">
                   <span class="conta__titulo">Monitoramento</span>
@@ -146,7 +197,38 @@
     </form>
   </dialog>
 
-  <script src="assets/js/ui.js?v=9"></script>
-  <script src="assets/js/conta.js"></script>
+  <!-- trocar senha -->
+  <dialog class="janela" id="janela-senha" aria-labelledby="senha-titulo">
+    <form class="janela__form" id="form-senha" novalidate>
+      <div class="janela__corpo">
+        <span class="janela__icone janela__icone--neutro" data-icon="key"></span>
+        <h2 class="janela__titulo" id="senha-titulo">Trocar senha</h2>
+        <p class="janela__texto">Depois de trocar, os outros aparelhos precisam entrar de novo. Este continua conectado.</p>
+        <div class="field">
+          <label class="label" for="senha-atual">Senha atual</label>
+          <input class="input" id="senha-atual" type="password" autocomplete="current-password" maxlength="128" aria-describedby="erro-senha-atual" />
+          <p class="field-error" id="erro-senha-atual" hidden></p>
+        </div>
+        <div class="field">
+          <label class="label" for="senha-nova">Senha nova</label>
+          <input class="input" id="senha-nova" type="password" autocomplete="new-password" maxlength="128" aria-describedby="dica-senha-nova erro-senha-nova" />
+          <p class="hint" id="dica-senha-nova">Pelo menos 8 caracteres. Uma frase curta é fácil de lembrar e difícil de adivinhar.</p>
+          <p class="field-error" id="erro-senha-nova" hidden></p>
+        </div>
+        <div class="field">
+          <label class="label" for="senha-repetir">Repita a senha nova</label>
+          <input class="input" id="senha-repetir" type="password" autocomplete="new-password" maxlength="128" aria-describedby="erro-senha-repetir" />
+          <p class="field-error" id="erro-senha-repetir" hidden></p>
+        </div>
+      </div>
+      <div class="janela__pe">
+        <button class="btn btn--secondary btn--sm" type="button" data-fechar-janela>Cancelar</button>
+        <button class="btn btn--primary btn--sm" type="submit" id="senha-confirmar">Trocar senha</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script src="assets/js/ui.js?v=10"></script>
+  <script src="assets/js/conta.js?v=2"></script>
 </body>
 </html>

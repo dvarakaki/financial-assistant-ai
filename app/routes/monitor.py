@@ -7,7 +7,7 @@ e custo do modelo. Avaliação da resposta não entra aqui.
 """
 import math
 
-from fastapi import APIRouter
+from fastapi import APIRouter, HTTPException, Request
 
 from app.observabilidade import (
     LIMITE_P95_MS,
@@ -135,6 +135,9 @@ def montar_painel() -> dict:
 
 
 @router.get("/monitor")
-def painel() -> dict:
-    """Números do processo atual. Reiniciar o servidor zera o registro."""
+def painel(request: Request) -> dict:
+    """Números do processo atual. Reiniciar o servidor zera o registro.
+    Valem para o servidor inteiro (todas as contas): só o dono vê."""
+    if not (request.state.usuario or {}).get("dono"):
+        raise HTTPException(status_code=403, detail="O monitoramento é só da conta dona deste servidor.")
     return montar_painel()

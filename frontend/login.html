@@ -16,7 +16,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="assets/css/base.css?v=5" />
-  <link rel="stylesheet" href="assets/css/login.css" />
+  <link rel="stylesheet" href="assets/css/login.css?v=2" />
 </head>
 <body class="login-page">
 
@@ -65,39 +65,54 @@
           <span class="login__wordmark">Assessor<b>IA</b></span>
         </div>
 
-        <header class="login__header">
-          <h1 class="login__title">Entrar</h1>
-          <p class="login__subtitle">Use o usuário e a senha de acesso deste servidor.</p>
-        </header>
-
-        <div class="notice notice--info" id="aviso-local" hidden>
-          <span data-icon="info"></span>
-          <span>
-            <strong>Você está no acesso local.</strong>
-            O login só é exigido de fora desta máquina.
-            <a href="index.html">Ir para a conversa</a>
-          </span>
+        <div class="segmented login__modos" id="modos" role="group" aria-label="Entrar ou criar conta" hidden>
+          <button type="button" data-modo="entrar" aria-pressed="true">Entrar</button>
+          <button type="button" data-modo="cadastro" aria-pressed="false">Criar conta</button>
         </div>
 
+        <header class="login__header">
+          <h1 class="login__title" id="titulo">Entrar</h1>
+          <p class="login__subtitle" id="subtitulo">Use o e-mail e a senha da sua conta.</p>
+        </header>
+
         <form class="login__form" id="form-login" novalidate>
-          <div class="field">
-            <label class="label" for="usuario">Usuário</label>
+          <div class="field" data-so-cadastro hidden>
+            <label class="label" for="nome">Nome</label>
             <div class="input-group input-group--lead">
               <span class="input-group__lead" data-icon="user"></span>
               <input
                 class="input"
-                id="usuario"
-                name="usuario"
+                id="nome"
+                name="nome"
                 type="text"
+                autocomplete="name"
+                maxlength="80"
+                aria-describedby="erro-nome"
+              />
+            </div>
+            <p class="field-error" id="erro-nome" hidden></p>
+          </div>
+
+          <div class="field">
+            <label class="label" for="email">E-mail</label>
+            <div class="input-group input-group--lead">
+              <span class="input-group__lead" data-icon="mail"></span>
+              <input
+                class="input"
+                id="email"
+                name="email"
+                type="text"
+                inputmode="email"
                 autocomplete="username"
                 autocapitalize="none"
                 autocorrect="off"
                 spellcheck="false"
+                maxlength="254"
                 required
-                aria-describedby="erro-usuario"
+                aria-describedby="erro-email"
               />
             </div>
-            <p class="field-error" id="erro-usuario" hidden></p>
+            <p class="field-error" id="erro-email" hidden></p>
           </div>
 
           <div class="field">
@@ -110,6 +125,7 @@
                 name="senha"
                 type="password"
                 autocomplete="current-password"
+                maxlength="128"
                 required
                 aria-describedby="forca-texto erro-senha caps"
               />
@@ -122,7 +138,7 @@
                 aria-controls="senha"
               ><span data-icon="eye"></span></button>
             </div>
-            <div class="strength" id="forca" data-nivel="0">
+            <div class="strength" id="forca" data-nivel="0" data-so-cadastro hidden>
               <div class="strength__bars" aria-hidden="true">
                 <span></span><span></span><span></span><span></span>
               </div>
@@ -138,6 +154,26 @@
             </p>
           </div>
 
+          <div class="field" id="campo-convite" hidden>
+            <label class="label" for="convite">Código de convite</label>
+            <div class="input-group input-group--lead">
+              <span class="input-group__lead" data-icon="key"></span>
+              <input
+                class="input"
+                id="convite"
+                name="convite"
+                type="text"
+                autocomplete="off"
+                autocapitalize="none"
+                spellcheck="false"
+                maxlength="200"
+                aria-describedby="erro-convite dica-convite"
+              />
+            </div>
+            <p class="hint" id="dica-convite">Este servidor só cria contas com o código de quem o administra.</p>
+            <p class="field-error" id="erro-convite" hidden></p>
+          </div>
+
           <div class="notice notice--danger" id="erro-geral" role="alert" hidden>
             <span data-icon="alert-circle"></span>
             <span id="erro-geral-texto"></span>
@@ -149,15 +185,20 @@
           </button>
         </form>
 
+        <p class="login__troca" id="troca" hidden>
+          <span id="troca-texto">Ainda não tem conta?</span>
+          <button class="login__troca-botao" type="button" id="troca-botao">Criar conta</button>
+        </p>
+
         <p class="login__foot">
           <span data-icon="lock"></span>
-          Conexão protegida. A sessão fica ativa por 7 dias neste navegador.
+          <span>Seus dados ficam separados por conta: ninguém mais vê seus gastos, sua agenda ou suas conversas. A sessão fica ativa por 7 dias neste navegador.</span>
         </p>
       </div>
     </main>
   </div>
 
-  <script src="assets/js/ui.js?v=9"></script>
-  <script src="assets/js/login.js"></script>
+  <script src="assets/js/ui.js?v=10"></script>
+  <script src="assets/js/login.js?v=2"></script>
 </body>
 </html>

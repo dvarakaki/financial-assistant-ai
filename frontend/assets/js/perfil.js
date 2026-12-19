@@ -16,11 +16,6 @@
 
   const { api, icon, toast, animar, animarLista, tirarDaLista } = window.UI;
 
-  // Precisa ser o mesmo usuário que o chat usa. Se o backend usar outro
-  // identificador quando o front não manda user_id, o assessor não vai
-  // encontrar o perfil cadastrado aqui.
-  const USER_ID = 'usuario_teste';
-
   // A rota que a sua API precisa expor.
   const ENDPOINT = '/perfil';
 
@@ -48,7 +43,16 @@
     sobraBarra: document.getElementById('sobra-barra'),
   };
 
-  els.badge.textContent = USER_ID;
+  // O perfil é sempre o da conta que entrou: o servidor descobre quem é pela
+  // sessão, então o front não manda identificador nenhum. O selo só mostra
+  // de quem é o perfil que está sendo editado.
+  function mostrarDono(evento) {
+    const usuario = evento?.detail?.usuario;
+    if (usuario) els.badge.textContent = usuario.nome || usuario.email;
+  }
+  document.addEventListener('ui:sessao', mostrarDono);
+  if (window.UI.sessao) mostrarDono({ detail: { usuario: window.UI.sessao.usuario } });
+
 
   const moeda = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
 
@@ -263,7 +267,6 @@
     // não é conferida aqui: quem valida é a API, não esta tela.
     const perfil = els.form.querySelector('input[name="perfil_investidor"]:checked');
     return {
-      user_id: USER_ID,
       renda_mensal: numeroOuNulo(els.renda.value),
       gasto_fixo_mensal: numeroOuNulo(els.gasto.value),
       horizonte_meses: numeroOuNulo(els.horizonte.value),

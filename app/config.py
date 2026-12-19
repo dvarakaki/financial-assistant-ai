@@ -77,15 +77,20 @@ WHATSAPP_NUMEROS_PERMITIDOS = {
 }
 # Minutos sem mensagem até a conversa ser encerrada (e virar resumo na memória).
 WHATSAPP_SESSAO_MINUTOS = int(_env("WHATSAPP_SESSAO_MINUTOS", "60"))
-# Quando ligado, quem chega por túnel/proxy (ngrok, cloudflared, Render...) só
-# enxerga /webhook/whatsapp e /health: /chat, /perfil e /monitor não têm login.
-PROTEGER_ROTAS_EXTERNAS = _env("PROTEGER_ROTAS_EXTERNAS", "true").lower() != "false"
-# Login do chat web quando ele roda num servidor (Render). Com ACESSO_WEB_SENHA
-# preenchida, quem chega de fora vê /, /chat, /perfil e /monitor depois de
-# entrar pela tela /login.html (cookie de sessão, ver app/auth.py). Vazia, vale
-# a regra de PROTEGER_ROTAS_EXTERNAS acima.
+# Contas (app/auth.py). Toda tela e toda rota pedem login, de qualquer lugar;
+# cada conta só vê os próprios dados.
+# A conta "dono" fica com os dados de antes das contas existirem, com o
+# WhatsApp e com o Google Agenda. O login dela é ACESSO_WEB_USUARIO e a
+# PRIMEIRA senha é ACESSO_WEB_SENHA (o login antigo do servidor). Depois disso
+# a senha vive no banco e é trocada pela tela Configurações.
 ACESSO_WEB_USUARIO = _env("ACESSO_WEB_USUARIO", "assessor")
 ACESSO_WEB_SENHA   = _env("ACESSO_WEB_SENHA", "")
+# Cadastro de contas novas: aberto por padrão. "false" fecha; com um código em
+# CADASTRO_CONVITE, só cria conta quem souber o código.
+CADASTRO_ABERTO  = (_env("CADASTRO_ABERTO", "true") or "true").lower() not in {
+    "false", "0", "off", "nao", "não",
+}
+CADASTRO_CONVITE = _env("CADASTRO_CONVITE", "")
 
 OBRIGATORIAS = {
     "GEMINI_API_KEY": GEMINI_API_KEY,

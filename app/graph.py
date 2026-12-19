@@ -16,7 +16,7 @@ from app.escritas import (
 )
 from app.graficos import grafico_do_turno
 from app.guardrail import anonimizar_entrada, guardrail_entrada, guardrail_saida
-from app.infra.db import TransacaoTurno
+from app.infra.db import TransacaoTurno, como_usuario
 from app.juiz import FRASE_SEGURA, julgar
 from app.llms import llm_especialista, llm_rapido
 # Só salvar_mensagem entra aqui. iniciar_sessao() é chamada por ela mesma, e
@@ -221,8 +221,22 @@ def _responder(
 def executar_fluxo_assessor(
     pergunta_usuario: str,
     session_id: str,
-    user_id: str = "usuario_teste",
+    user_id: str,
     ao_vivo: AoVivo | None = None,
+) -> str:
+    """Um turno do assessor em nome da conta `user_id`: tudo o que ele lê e
+    grava (Postgres, Mongo, Qdrant) fica preso a essa conta."""
+    if not user_id:
+        raise ValueError("executar_fluxo_assessor precisa da conta (user_id).")
+    with como_usuario(user_id):
+        return _executar_turno(pergunta_usuario, session_id, user_id, ao_vivo)
+
+
+def _executar_turno(
+    pergunta_usuario: str,
+    session_id: str,
+    user_id: str,
+    ao_vivo: AoVivo | None,
 ) -> str:
     # ao_vivo: o POST /chat/stream passa um AoVivo que conta cada passo para a
     # tela (app/ao_vivo.py). O POST /chat e o WhatsApp não passam nada.
@@ -236,7 +250,7 @@ def executar_fluxo_assessor(
     # Toda escrita no Postgres deste turno (add_transaction, update_transaction,
     # add_event e as do quadro do dia) fica nesta transação, sem commit, até o veredito do juiz.
     # As tools a recebem pelo RunnableConfig, como o user_id.
-    transacao = TransacaoTurno()
+    transacao = TransacaoTurno(user_id)
     try:
         with ao_vivo.etapa("verificacao") as passo:
             pergunta_usuario_anonimizado, mapa_pii = anonimizar_entrada(pergunta_usuario)
@@ -260,7 +274,7 @@ def executar_fluxo_assessor(
         # (o prompt do roteador já conta com esse histórico). Se a leitura
         # falhar, o turno segue sem ele.
         try:
-            historico = mensagens_recentes(session_id)
+            historico = mensagens_recentes(session_id, user_id)
         except Exception as exc:
             print(f"[memoria] historico da sessao indisponivel: {type(exc).__name__}: {exc}")
             historico = []

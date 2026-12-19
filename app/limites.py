@@ -26,29 +26,15 @@ from decimal import ROUND_DOWN, ROUND_HALF_UP, Decimal
 from zoneinfo import ZoneInfo
 
 from app.infra.db import get_conn
+from app.infra.schema import garantir_schema
 
 FUSO = ZoneInfo("America/Sao_Paulo")
 TOTAL = "Gasto total"
 ATENCAO = Decimal("80")          # a partir de 80% do limite, o status vira "atencao"
 
-# O mesmo texto está no schema.sql. Repetido aqui para o deploy não depender
-# de alguém rodar o SQL à mão: a primeira escrita cria a tabela.
-# category_id NULL = limite do gasto total do mês. Só um limite ativo por
-# categoria (e um para o total): definir de novo altera o valor.
-_DDL = """
-CREATE TABLE IF NOT EXISTS limites_gasto (
-  id            BIGSERIAL PRIMARY KEY,
-  category_id   INT REFERENCES categories(id) ON DELETE CASCADE,
-  valor_mensal  NUMERIC(12,2) NOT NULL CHECK (valor_mensal > 0),
-  ativo         BOOLEAN NOT NULL DEFAULT TRUE,
-  source_text   TEXT,
-  criado_em     TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  atualizado_em TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  removido_em   TIMESTAMPTZ
-);
-CREATE UNIQUE INDEX IF NOT EXISTS uq_limites_gasto_ativo
-  ON limites_gasto ((COALESCE(category_id, 0))) WHERE ativo;
-"""
+# A tabela é criada por app/infra/schema.py. category_id NULL = limite do
+# gasto total do mês. Só um limite ativo por categoria (e um para o total) em
+# cada conta: definir de novo altera o valor.
 
 # Jeitos comuns de dizer uma categoria que não é o nome dela no banco.
 # Comparados sem acento e em minúsculas.
@@ -80,12 +66,7 @@ def garantir_tabela() -> None:
     with _trava:
         if _tabela_pronta:
             return
-        conn = get_conn()
-        try:
-            with conn, conn.cursor() as cur:
-                cur.execute(_DDL)
-        finally:
-            conn.close()
+        garantir_schema()
         _tabela_pronta = True
 
 

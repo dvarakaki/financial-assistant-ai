@@ -1,36 +1,68 @@
 /* =========================================================
-   Tela de login: manda usuário e senha para POST /auth/login.
-   O servidor responde com um cookie HttpOnly; esta tela nunca
-   guarda a senha.
+   Tela de entrada: "Entrar" (POST /auth/login) e "Criar conta"
+   (POST /auth/cadastro). O servidor responde com um cookie HttpOnly;
+   esta tela nunca guarda a senha.
    ========================================================= */
 (function () {
   'use strict';
 
-  const { API_BASE, icon, lerSessao, animar } = window.UI;
+  const { API_BASE, icon, lerSessao, animar, parametros } = window.UI;
 
+  const $ = (id) => document.getElementById(id);
   const els = {
-    form: document.getElementById('form-login'),
-    usuario: document.getElementById('usuario'),
-    senha: document.getElementById('senha'),
-    erroUsuario: document.getElementById('erro-usuario'),
-    erroSenha: document.getElementById('erro-senha'),
-    erroGeral: document.getElementById('erro-geral'),
-    erroGeralTexto: document.getElementById('erro-geral-texto'),
-    entrar: document.getElementById('entrar'),
+    form: $('form-login'),
+    modos: $('modos'),
+    titulo: $('titulo'),
+    subtitulo: $('subtitulo'),
+    nome: $('nome'),
+    email: $('email'),
+    senha: $('senha'),
+    convite: $('convite'),
+    campoConvite: $('campo-convite'),
+    erroNome: $('erro-nome'),
+    erroEmail: $('erro-email'),
+    erroSenha: $('erro-senha'),
+    erroConvite: $('erro-convite'),
+    erroGeral: $('erro-geral'),
+    erroGeralTexto: $('erro-geral-texto'),
+    entrar: $('entrar'),
     rotulo: document.querySelector('.login__submit-label'),
-    mostrar: document.getElementById('mostrar-senha'),
-    caps: document.getElementById('caps'),
-    avisoLocal: document.getElementById('aviso-local'),
-    forca: document.getElementById('forca'),
-    forcaRotulo: document.getElementById('forca-rotulo'),
-    forcaDica: document.getElementById('forca-dica'),
+    mostrar: $('mostrar-senha'),
+    caps: $('caps'),
+    forca: $('forca'),
+    forcaRotulo: $('forca-rotulo'),
+    forcaDica: $('forca-dica'),
+    troca: $('troca'),
+    trocaTexto: $('troca-texto'),
+    trocaBotao: $('troca-botao'),
   };
+
+  const TEXTOS = {
+    entrar: {
+      titulo: 'Entrar',
+      subtitulo: 'Use o e-mail e a senha da sua conta.',
+      botao: 'Entrar',
+      enviando: 'Entrando…',
+      troca: 'Ainda não tem conta?',
+      trocaBotao: 'Criar conta',
+    },
+    cadastro: {
+      titulo: 'Criar conta',
+      subtitulo: 'Seu assessor começa do zero, só com os seus dados.',
+      botao: 'Criar conta',
+      enviando: 'Criando conta…',
+      troca: 'Já tem conta?',
+      trocaBotao: 'Entrar',
+    },
+  };
+
+  let modo = 'entrar';
+  let cadastro = { aberto: true, convite: false };
 
   // Para onde voltar depois de entrar. Só caminhos deste site: nada de
   // "//outro-site" ou "https://..." (evita redirecionamento aberto).
   function destino() {
-    // a busca original ("?next=...") fica no histórico: a barra de endereço mostra só o domínio
-    const next = new URLSearchParams(window.history.state?.busca ?? window.location.search).get('next') || '';
+    const next = parametros().get('next') || '';
     const seguro = next.startsWith('/') && !next.startsWith('//') && !next.startsWith('/\\');
     return seguro && !next.startsWith('/login.html') ? next : 'index.html';
   }
@@ -45,6 +77,58 @@
     try { window.history.replaceState(null, '', window.location.href); } catch { /* segue */ }
     window.location.replace(alvo);
   }
+
+  /* ---------------------------------------------- modo: entrar ou criar conta */
+  function trocarModo(novo, { focar = true } = {}) {
+    if (novo === 'cadastro' && !cadastro.aberto) novo = 'entrar';
+    modo = novo;
+    const t = TEXTOS[modo];
+    const criando = modo === 'cadastro';
+
+    els.titulo.textContent = t.titulo;
+    els.subtitulo.textContent = t.subtitulo;
+    els.rotulo.textContent = t.botao;
+    els.trocaTexto.textContent = t.troca;
+    els.trocaBotao.textContent = t.trocaBotao;
+    document.title = `${t.titulo} · AssessorIA`;
+
+    document.querySelectorAll('[data-so-cadastro]').forEach((el) => { el.hidden = !criando; });
+    els.campoConvite.hidden = !(criando && cadastro.convite);
+    els.senha.autocomplete = criando ? 'new-password' : 'current-password';
+    els.nome.required = criando;
+    els.convite.required = criando && cadastro.convite;
+
+    els.modos.querySelectorAll('[data-modo]').forEach((botao, i) => {
+      const ativo = botao.dataset.modo === modo;
+      botao.setAttribute('aria-pressed', String(ativo));
+      if (ativo) els.modos.style.setProperty('--seg', String(i));
+    });
+
+    [[els.nome, els.erroNome], [els.email, els.erroEmail], [els.senha, els.erroSenha], [els.convite, els.erroConvite]]
+      .forEach(([input, caixa]) => limparCampo(input, caixa));
+    erroGeral('');
+    mostrarForca();
+
+    // A busca da página guarda o modo: recarregar ou voltar mantém a tela.
+    try {
+      const estado = { ...(window.history.state || {}) };
+      const params = new URLSearchParams(estado.busca || '');
+      if (criando) params.set('modo', 'cadastro'); else params.delete('modo');
+      const texto = params.toString();
+      estado.busca = texto ? `?${texto}` : '';
+      window.history.replaceState(estado, '', '/');
+    } catch { /* sem history: só não lembra o modo */ }
+
+    if (focar) (criando ? els.nome : els.email).focus();
+  }
+
+  els.modos.addEventListener('click', (evento) => {
+    const botao = evento.target.closest('[data-modo]');
+    if (botao && botao.dataset.modo !== modo) trocarModo(botao.dataset.modo);
+  });
+  els.trocaBotao.addEventListener('click', () => {
+    trocarModo(modo === 'entrar' ? 'cadastro' : 'entrar');
+  });
 
   /* ---------------------------------------------- erros */
   function erroNoCampo(input, caixa, texto) {
@@ -65,16 +149,14 @@
     els.erroGeral.hidden = !texto;
   }
 
-  els.usuario.addEventListener('input', () => {
-    limparCampo(els.usuario, els.erroUsuario);
-    erroGeral('');
-    mostrarForca();
-  });
-  els.senha.addEventListener('input', () => {
-    limparCampo(els.senha, els.erroSenha);
-    erroGeral('');
-    mostrarForca();
-  });
+  [[els.nome, els.erroNome], [els.email, els.erroEmail], [els.senha, els.erroSenha], [els.convite, els.erroConvite]]
+    .forEach(([input, caixa]) => {
+      input.addEventListener('input', () => {
+        limparCampo(input, caixa);
+        erroGeral('');
+        if (input === els.senha || input === els.email) mostrarForca();
+      });
+    });
 
   /* ---------------------------------------------- força da senha
      Tudo roda aqui no navegador: a senha não sai desta página para
@@ -118,13 +200,14 @@
     return false;
   }
 
-  function avaliarSenha(senha, usuario) {
+  function avaliarSenha(senha, email) {
     const tamanho = [...senha].length;
     const tipos = [/[a-z]/, /[A-Z]/, /\d/, /[^A-Za-z0-9]/].filter((r) => r.test(senha)).length;
     const distintos = new Set(senha.toLowerCase()).size;
 
     const comum = nucleos(senha).some((p) => SENHAS_COMUNS.has(p)) || (/^\d+$/.test(senha) && tamanho < 12);
-    const temUsuario = usuario.length >= 3 && senha.toLowerCase().includes(usuario.toLowerCase());
+    const local = email.split('@')[0];
+    const temUsuario = local.length >= 3 && senha.toLowerCase().includes(local.toLowerCase());
     const sequencia = temSequencia(senha);
     const repeticao = /(.)\1\1/.test(senha);
 
@@ -148,7 +231,7 @@
     let dica;
     if (tamanho < 8) dica = 'Use pelo menos 8 caracteres.';
     else if (comum) dica = 'É uma senha muito comum, fácil de adivinhar.';
-    else if (temUsuario) dica = 'Evite usar o nome de usuário na senha.';
+    else if (temUsuario) dica = 'Evite usar o seu e-mail na senha.';
     else if (distintos < 4 || repeticao) dica = 'Evite repetir o mesmo caractere.';
     else if (sequencia) dica = 'Evite sequências como 1234 ou abcd.';
     else if (nivel === 4) dica = 'Ótima senha.';
@@ -162,10 +245,11 @@
   const ROTULOS = ['Força da senha', 'Fraca', 'Razoável', 'Boa', 'Forte'];
 
   function mostrarForca() {
+    if (modo !== 'cadastro') return;
     const senha = els.senha.value;
     const { nivel, dica } = senha
-      ? avaliarSenha(senha, els.usuario.value.trim())
-      : { nivel: 0, dica: '' };
+      ? avaliarSenha(senha, els.email.value.trim())
+      : { nivel: 0, dica: 'Use 8 caracteres ou mais; uma frase curta funciona bem.' };
     els.forca.dataset.nivel = String(nivel);
     // texto novo entra subindo de leve; o que não mudou fica parado
     if (els.forcaRotulo.textContent !== ROTULOS[nivel]) {
@@ -202,42 +286,95 @@
     els.entrar.disabled = sim;
     els.entrar.classList.toggle('is-loading', sim);
     els.entrar.setAttribute('aria-busy', String(sim));
-    els.rotulo.textContent = sim ? 'Entrando…' : 'Entrar';
+    els.rotulo.textContent = sim ? TEXTOS[modo].enviando : TEXTOS[modo].botao;
+    els.modos.querySelectorAll('button').forEach((b) => { b.disabled = sim; });
+    els.trocaBotao.disabled = sim;
+  }
+
+  const EMAIL_VALIDO = /^[^@\s]+@[^@\s]+\.[^@\s]{2,}$/;
+
+  // Confere o que dá para conferir aqui; o servidor confere tudo de novo.
+  function validar() {
+    const criando = modo === 'cadastro';
+    const nome = els.nome.value.trim();
+    const email = els.email.value.trim();
+    const senha = els.senha.value;
+    let primeiro = null;
+    const falhar = (input, caixa, texto) => {
+      erroNoCampo(input, caixa, texto);
+      primeiro ??= input;
+    };
+
+    if (criando && !nome) falhar(els.nome, els.erroNome, 'Informe seu nome.');
+    if (!email) falhar(els.email, els.erroEmail, 'Informe o e-mail.');
+    else if (criando && !EMAIL_VALIDO.test(email)) falhar(els.email, els.erroEmail, 'Confira o e-mail: algo como nome@exemplo.com.');
+    if (!senha) falhar(els.senha, els.erroSenha, 'Informe a senha.');
+    else if (criando && [...senha].length < 8) falhar(els.senha, els.erroSenha, 'A senha precisa ter pelo menos 8 caracteres.');
+    if (criando && cadastro.convite && !els.convite.value.trim()) {
+      falhar(els.convite, els.erroConvite, 'Informe o código de convite.');
+    }
+    if (primeiro) primeiro.focus();
+    return !primeiro;
+  }
+
+  function corpoDoPedido() {
+    const email = els.email.value.trim();
+    const senha = els.senha.value;
+    if (modo === 'entrar') return { email, senha };
+    const corpo = { nome: els.nome.value.trim(), email, senha };
+    if (cadastro.convite) corpo.convite = els.convite.value.trim();
+    return corpo;
+  }
+
+  // Erro do servidor no campo certo (o texto vem pronto da API).
+  function mostrarErroDoServidor(status, detalhe) {
+    const texto = typeof detalhe === 'string' ? detalhe : '';
+    if (modo === 'entrar') {
+      if (status === 401) {
+        erroGeral('E-mail ou senha incorretos. Confira e tente de novo.');
+        animar(els.form, 'tremer');
+        els.senha.select();
+        els.senha.focus();
+        return;
+      }
+    } else if (status === 409) {
+      erroNoCampo(els.email, els.erroEmail, texto || 'Já existe uma conta com esse e-mail.');
+      els.email.focus();
+      return;
+    } else if (status === 422 && texto) {
+      const campo = /senha/i.test(texto) ? [els.senha, els.erroSenha]
+        : /e-mail/i.test(texto) ? [els.email, els.erroEmail]
+          : /nome/i.test(texto) ? [els.nome, els.erroNome] : null;
+      if (campo) { erroNoCampo(...campo, texto); campo[0].focus(); return; }
+    } else if (status === 403 && /convite/i.test(texto)) {
+      erroNoCampo(els.convite, els.erroConvite, texto);
+      els.convite.focus();
+      return;
+    }
+    if (status === 429) erroGeral(texto || 'Muitas tentativas seguidas. Aguarde alguns minutos.');
+    else erroGeral(texto || `O servidor respondeu com erro (${status}).`);
   }
 
   els.form.addEventListener('submit', async (evento) => {
     evento.preventDefault();
     erroGeral('');
-
-    const usuario = els.usuario.value.trim();
-    const senha = els.senha.value;
-    let primeiroInvalido = null;
-
-    if (!usuario) {
-      erroNoCampo(els.usuario, els.erroUsuario, 'Informe o usuário.');
-      primeiroInvalido = els.usuario;
-    }
-    if (!senha) {
-      erroNoCampo(els.senha, els.erroSenha, 'Informe a senha.');
-      primeiroInvalido ??= els.senha;
-    }
-    if (primeiroInvalido) { primeiroInvalido.focus(); return; }
+    if (!validar()) return;
 
     carregando(true);
     let entrou = false;
     try {
-      const resposta = await fetch(API_BASE + '/auth/login', {
+      const resposta = await fetch(API_BASE + (modo === 'entrar' ? '/auth/login' : '/auth/cadastro'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'same-origin',
-        body: JSON.stringify({ usuario, senha }),
+        body: JSON.stringify(corpoDoPedido()),
       });
 
       if (resposta.ok) {
         // um instante de "Tudo certo" com o check, e segue para o app
         entrou = true;
         els.entrar.classList.remove('is-loading');
-        els.rotulo.textContent = 'Tudo certo';
+        els.rotulo.textContent = modo === 'entrar' ? 'Tudo certo' : 'Conta criada';
         const seta = els.entrar.querySelector('[data-icon]');
         if (seta) {
           seta.innerHTML = icon('check');
@@ -249,17 +386,7 @@
 
       let detalhe = '';
       try { detalhe = (await resposta.json()).detail; } catch { /* corpo vazio */ }
-
-      if (resposta.status === 401) {
-        erroGeral('Usuário ou senha incorretos. Confira e tente de novo.');
-        animar(els.form, 'tremer');
-        els.senha.select();
-        els.senha.focus();
-      } else if (resposta.status === 429) {
-        erroGeral(detalhe || 'Muitas tentativas seguidas. Aguarde alguns minutos.');
-      } else {
-        erroGeral(typeof detalhe === 'string' && detalhe ? detalhe : `O servidor respondeu com erro (${resposta.status}).`);
-      }
+      mostrarErroDoServidor(resposta.status, detalhe);
     } catch {
       erroGeral('Não foi possível falar com o servidor. Verifique sua conexão e tente de novo.');
     } finally {
@@ -267,15 +394,21 @@
     }
   });
 
-  /* ---------------------------------------------- já entrou? */
+  /* ---------------------------------------------- início */
+  const pedido = parametros().get('modo') === 'cadastro' ? 'cadastro' : 'entrar';
+  trocarModo(pedido, { focar: false });
+  els.email.focus();
+
   lerSessao().then((sessao) => {
     if (!sessao) return;
-    if (sessao.autenticado) {
-      irParaDestino();
-    } else if (!sessao.protegido) {
-      els.avisoLocal.hidden = false;
-    }
+    if (sessao.autenticado) { irParaDestino(); return; }
+    cadastro = sessao.cadastro || cadastro;
+    els.modos.hidden = !cadastro.aberto;
+    els.troca.hidden = !cadastro.aberto;
+    // a pílula só desliza depois de aparecer na posição certa
+    requestAnimationFrame(() => els.modos.classList.add('is-pronto'));
+    if (modo === 'cadastro' && !cadastro.aberto) trocarModo('entrar');
+    else trocarModo(modo, { focar: false });
+    (modo === 'cadastro' ? els.nome : els.email).focus();
   });
-
-  els.usuario.focus();
 })();

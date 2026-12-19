@@ -17,7 +17,7 @@ O histórico de conversas do menu lateral também passa por aqui: listar,
 reabrir (ler as mensagens) e apagar uma conversa.
 """
 
-from fastapi import APIRouter, HTTPException, Path, Query
+from fastapi import APIRouter, HTTPException, Path, Query, Request
 
 from app.memory import (
     apagar_conversa,
@@ -30,39 +30,42 @@ from app.schemas import ConversaDetalhe, ConversaResumo, SessionResponse
 
 router = APIRouter(prefix="/sessions", tags=["sessions"])
 
-# O chat web não manda user_id (vale o padrão do ChatRequest); o WhatsApp
-# grava "wa_<telefone>" e por isso não aparece no histórico da tela.
-_USER_ID = Query("usuario_teste", min_length=1, max_length=100)
+# Toda rota vale para a conta logada (request.state.usuario, ver app/main.py):
+# o session_id vem do navegador e sozinho não dá acesso a conversa nenhuma.
 _SESSION_ID = Path(..., min_length=1, max_length=100)
+
+
+def _conta(request: Request) -> str:
+    return request.state.usuario["id"]
 
 
 @router.get("", response_model=list[ConversaResumo])
 def listar(
-    user_id: str = _USER_ID,
+    request: Request,
     limite: int = Query(50, ge=1, le=200),
 ) -> list[ConversaResumo]:
     """As conversas do usuário, da mais recente (última mensagem) para a mais
     antiga. Só entram conversas com ao menos uma mensagem."""
-    return listar_conversas(user_id, limite)
+    return listar_conversas(_conta(request), limite)
 
 
 @router.get("/{session_id}/mensagens", response_model=ConversaDetalhe)
-def mensagens(session_id: str = _SESSION_ID, user_id: str = _USER_ID) -> ConversaDetalhe:
+def mensagens(request: Request, session_id: str = _SESSION_ID) -> ConversaDetalhe:
     """Reabre uma conversa: todas as mensagens, na ordem. Conversa sem
     mensagens (recém-criada) volta com a lista vazia, não com 404 — é o caso
     de toda página do chat aberta numa conversa nova."""
     return ConversaDetalhe(
-        session_id=session_id, mensagens=mensagens_da_conversa(session_id, user_id)
+        session_id=session_id, mensagens=mensagens_da_conversa(session_id, _conta(request))
     )
 
 
 @router.delete("/{session_id}", status_code=204)
-def apagar(session_id: str = _SESSION_ID, user_id: str = _USER_ID) -> None:
+def apagar(request: Request, session_id: str = _SESSION_ID) -> None:
     """Apaga a conversa do histórico e da memória de longo prazo. Não dá para
     desfazer. 404 se não havia conversa; 503 se o Qdrant não respondeu (aí
     nada é apagado)."""
     try:
-        apagou = apagar_conversa(session_id, user_id)
+        apagou = apagar_conversa(session_id, _conta(request))
     except Exception as exc:
         print(f"[sessions] não consegui apagar {session_id}: {type(exc).__name__}: {exc}")
         raise HTTPException(
@@ -74,7 +77,7 @@ def apagar(session_id: str = _SESSION_ID, user_id: str = _USER_ID) -> None:
 
 
 @router.post("/{session_id}/iniciar", response_model=SessionResponse)
-def iniciar(session_id: str) -> SessionResponse:
+def iniciar(request: Request, session_id: str = _SESSION_ID) -> SessionResponse:
     """
     Abre uma sessão explicitamente.
 
@@ -82,12 +85,12 @@ def iniciar(session_id: str) -> SessionResponse:
     primeira mensagem. Existe para o caso de você querer registrar o acesso
     mesmo que o usuário não chegue a perguntar nada.
     """
-    iniciar_sessao(session_id)
+    iniciar_sessao(session_id, _conta(request))
     return SessionResponse(session_id=session_id, resumo=None)
 
 
 @router.post("/{session_id}/encerrar", response_model=SessionResponse)
-def encerrar(session_id: str) -> SessionResponse:
+def encerrar(request: Request, session_id: str = _SESSION_ID) -> SessionResponse:
     """
     Encerra a sessão: gera o resumo via LLM e grava no documento.
 
@@ -102,5 +105,5 @@ def encerrar(session_id: str) -> SessionResponse:
     Atenção ao custo: esta rota faz uma chamada de LLM para gerar o resumo.
     Não a acione a cada mensagem — só ao fim da conversa.
     """
-    resumo = encerrar_sessao(session_id)
+    resumo = encerrar_sessao(session_id, _conta(request))
     return SessionResponse(session_id=session_id, resumo=resumo or None)

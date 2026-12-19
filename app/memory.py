@@ -12,7 +12,7 @@ Documento
 {
   "_id":           "uuid-gerado-internamente",
   "session_id":    "uuid-da-conversa",
-  "user_id":       "usuario_teste",
+  "user_id":       "id-da-conta (UUID, app/contas.py)",
   "iniciada_em":   datetime,
   "atualizada_em": datetime,                  # hora da última mensagem
   "encerrada_em":  datetime,                  # só depois de encerrar_sessao()
@@ -31,12 +31,15 @@ Por isso a conversa, para a tela, é o conjunto dos documentos do session_id.
 Funções
 ----------------
   iniciar_sessao(session_id, user_id)        → cria documento no MongoDB
-  salvar_mensagem(session_id, role, content)  → adiciona mensagem na sessão ativa
-  mensagens_recentes(session_id)              → últimas mensagens da conversa (memória de curto prazo)
-  encerrar_sessao(session_id)                 → gera resumo e salva no documento + Qdrant
+  salvar_mensagem(session_id, role, content, user_id) → adiciona mensagem na sessão ativa
+  mensagens_recentes(session_id, user_id)     → últimas mensagens da conversa (memória de curto prazo)
+  encerrar_sessao(session_id, user_id)        → gera resumo e salva no documento + Qdrant
   listar_conversas(user_id)                   → conversas do usuário, da mais recente (histórico da tela)
   mensagens_da_conversa(session_id, user_id)  → todas as mensagens de uma conversa
   apagar_conversa(session_id, user_id)        → apaga a conversa do Mongo e os resumos do Qdrant
+
+Toda função recebe o user_id (o id da conta logada, app/auth.py) e só mexe
+em documentos dele: o session_id vem do navegador e não prova nada sozinho.
 """
 
 import uuid
@@ -69,7 +72,8 @@ Responda APENAS com o resumo, sem introdução ou explicação.
 Conversa:
 {conversa}
 """
-_sessoes_ativas: dict = {}
+# (user_id, session_id) -> _id do documento aberto da conversa
+_sessoes_ativas: dict[tuple[str, str], str] = {}
 
 def _agora() -> datetime:
     return datetime.now(timezone.utc)
@@ -90,25 +94,26 @@ def _gerar_resumo(mensagens: list[dict]) -> str:
     ).content.strip()
 
 
-def _doc_id_da_sessao(session_id: str) -> str | None:
-    doc_id = _sessoes_ativas.get(session_id)
+def _doc_id_da_sessao(session_id: str, user_id: str) -> str | None:
+    chave = (user_id, session_id)
+    doc_id = _sessoes_ativas.get(chave)
     if doc_id:
         return doc_id
 
     doc = col_sessoes.find_one(
-        {"session_id": session_id, "resumo": {"$in": ["", None]}},
+        {"session_id": session_id, "user_id": user_id, "resumo": {"$in": ["", None]}},
         {"_id": 1},
         sort=[("iniciada_em", -1)],
     )
     if not doc:
         return None
 
-    _sessoes_ativas[session_id] = doc["_id"]
+    _sessoes_ativas[chave] = doc["_id"]
     return doc["_id"]
 
 
-def iniciar_sessao(session_id: str, user_id: str = "usuario_teste") -> None:
-    if _doc_id_da_sessao(session_id):
+def iniciar_sessao(session_id: str, user_id: str) -> None:
+    if _doc_id_da_sessao(session_id, user_id):
         return
 
     doc_id = str(uuid.uuid4())
@@ -124,14 +129,14 @@ def iniciar_sessao(session_id: str, user_id: str = "usuario_teste") -> None:
         "mensagens":     [],
     })
 
-    _sessoes_ativas[session_id] = doc_id
+    _sessoes_ativas[(user_id, session_id)] = doc_id
 
 
 def salvar_mensagem(
     session_id: str,
     role: str,
     content: str,
-    user_id: str = "usuario_teste",
+    user_id: str,
     rota: str | None = None,
     graficos: list[dict] | None = None,
     registros: list[dict] | None = None,
@@ -143,7 +148,7 @@ def salvar_mensagem(
     resposta gravou (app/escritas.py): a tela não os mostra, mas
     mensagens_recentes os entrega aos agentes no turno seguinte."""
     iniciar_sessao(session_id, user_id=user_id)
-    doc_id = _doc_id_da_sessao(session_id)
+    doc_id = _doc_id_da_sessao(session_id, user_id)
 
     agora = _agora()
     mensagem = {"role": role, "content": content, "em": agora}
@@ -171,7 +176,7 @@ _PAPEIS_DOS_AGENTES = {
 
 
 def mensagens_recentes(
-    session_id: str, limite: int = 8, max_caracteres: int = 1500
+    session_id: str, user_id: str, limite: int = 8, max_caracteres: int = 1500
 ) -> list[dict]:
     """Últimas mensagens da conversa em andamento, prontas para os agentes.
 
@@ -192,7 +197,7 @@ def mensagens_recentes(
     brutas: list[dict] = []
     docs = (
         col_sessoes
-        .find({"session_id": session_id}, {"mensagens": {"$slice": -limite}})
+        .find({"session_id": session_id, "user_id": user_id}, {"mensagens": {"$slice": -limite}})
         .sort("iniciada_em", -1)
     )
     for doc in docs:
@@ -225,8 +230,8 @@ def mensagens_recentes(
     return historico
 
 
-def encerrar_sessao(session_id: str) -> str:
-    doc_id = _doc_id_da_sessao(session_id)
+def encerrar_sessao(session_id: str, user_id: str) -> str:
+    doc_id = _doc_id_da_sessao(session_id, user_id)
 
     if not doc_id:
         return ""
@@ -234,7 +239,7 @@ def encerrar_sessao(session_id: str) -> str:
     doc = col_sessoes.find_one({"_id": doc_id})
 
     if not doc or not doc.get("mensagens"):
-        _sessoes_ativas.pop(session_id, None)
+        _sessoes_ativas.pop((user_id, session_id), None)
         return ""
 
     resumo = _gerar_resumo(doc["mensagens"])
@@ -249,7 +254,6 @@ def encerrar_sessao(session_id: str) -> str:
 
     # Salva o embedding do resumo no Qdrant para busca semântica futura.
     # O filtro de multitenancy usa user_id (estável entre sessões), não session_id.
-    user_id = doc.get("user_id", "usuario_teste")
     vetor = gerar_embedding(resumo)
     qdrant.upsert(
         collection_name=COLLECTION_MEMORIA,
@@ -267,7 +271,7 @@ def encerrar_sessao(session_id: str) -> str:
         ],
     )
 
-    _sessoes_ativas.pop(session_id)
+    _sessoes_ativas.pop((user_id, session_id), None)
 
     return resumo
 
@@ -425,5 +429,34 @@ def apagar_conversa(session_id: str, user_id: str) -> bool:
         )
 
     col_sessoes.delete_many(filtro)
-    _sessoes_ativas.pop(session_id, None)
+    _sessoes_ativas.pop((user_id, session_id), None)
     return True
+
+
+# ------------------------------------------------------------ dados de antes das contas
+# Antes das contas, o chat web gravava tudo como "usuario_teste" e o WhatsApp
+# como "wa_<telefone>". Esse histórico é do dono do servidor: passa para o id
+# da conta dele (Mongo e os resumos no Qdrant). Roda a cada subida; depois da
+# primeira vez não encontra mais nada.
+
+def _ids_antigos() -> list[str]:
+    antigos = {"usuario_teste"}
+    antigos.update(col_sessoes.distinct("user_id", {"user_id": {"$regex": "^wa_"}}))
+    return sorted(antigos)
+
+
+def adotar_dados_antigos(dono_id: str) -> int:
+    antigos = _ids_antigos()
+    resultado = col_sessoes.update_many({"user_id": {"$in": antigos}}, {"$set": {"user_id": dono_id}})
+    # Sem a coleção (nenhum resumo gravado ainda), não há memória para passar.
+    if qdrant.collection_exists(COLLECTION_MEMORIA):
+        qdrant.set_payload(
+            collection_name=COLLECTION_MEMORIA,
+            payload={"user_id": dono_id},
+            points=models.Filter(must=[
+                models.FieldCondition(key="user_id", match=models.MatchAny(any=antigos)),
+            ]),
+        )
+    if resultado.modified_count:
+        print(f"[contas] {resultado.modified_count} conversa(s) antigas passaram para a conta do dono")
+    return resultado.modified_count

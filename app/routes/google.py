@@ -6,6 +6,10 @@ lá e o Google devolve em /google/retorno, que guarda a conta e volta para a
 agenda. O cliente OAuth é de "app instalado", e esse tipo só aceita voltar
 para o próprio computador (127.0.0.1/localhost): no Render a tela explica
 que a conexão se faz pelo app local, e ela vale lá também (o banco é o mesmo).
+
+Só a conta dona do servidor conecta e usa o Google Agenda (o app OAuth está em
+modo de teste, com o dono como testador). Para as outras contas, /estado diz
+que não há conexão e as outras rotas respondem 403.
 """
 
 import logging
@@ -26,8 +30,18 @@ _LOCAL = {"127.0.0.1", "localhost", "::1", "[::1]"}
 _SEM_BANCO = "Não consegui falar com o banco de dados agora. Tente de novo em instantes."
 
 
+def _eh_dono(request: Request) -> bool:
+    usuario = getattr(request.state, "usuario", None) or {}
+    return bool(usuario.get("dono"))
+
+
+def _so_dono(request: Request) -> None:
+    if not _eh_dono(request):
+        raise HTTPException(status_code=403, detail="Só a conta dona deste servidor usa o Google Agenda.")
+
+
 def _pode_conectar(request: Request) -> bool:
-    return not eh_externo(request) and (request.url.hostname or "") in _LOCAL
+    return _eh_dono(request) and not eh_externo(request) and (request.url.hostname or "") in _LOCAL
 
 
 def _voltar(**params) -> RedirectResponse:
@@ -46,6 +60,8 @@ def estado(request: Request) -> dict:
 @router.get("/conectar")
 def conectar(request: Request):
     """Abre a página de consentimento do Google."""
+    if not _eh_dono(request):
+        return _voltar(google="erro", motivo="Só a conta dona deste servidor conecta o Google Agenda.")
     if not _pode_conectar(request):
         return _voltar(google="fora")
     retorno = f"{request.url.scheme}://{request.url.netloc}/google/retorno"
@@ -56,8 +72,10 @@ def conectar(request: Request):
 
 
 @router.get("/retorno")
-def retorno(state: str = Query(""), code: str = Query(""), error: str = Query("")):
+def retorno(request: Request, state: str = Query(""), code: str = Query(""), error: str = Query("")):
     """O Google volta para cá com o código (ou com o motivo da recusa)."""
+    if not _eh_dono(request):
+        return _voltar(google="erro", motivo="Só a conta dona deste servidor conecta o Google Agenda.")
     if error:
         motivo = "Você cancelou a conexão no Google." if error == "access_denied" else f"O Google respondeu: {error}."
         return _voltar(google="erro", motivo=motivo)
@@ -76,6 +94,7 @@ def retorno(state: str = Query(""), code: str = Query(""), error: str = Query(""
 
 @router.post("/desconectar")
 def desconectar(request: Request) -> dict:
+    _so_dono(request)
     try:
         google_agenda.desconectar()
         return google_agenda.estado(pode_conectar=_pode_conectar(request))
@@ -87,6 +106,7 @@ def desconectar(request: Request) -> dict:
 @router.post("/sincronizar")
 def sincronizar(request: Request) -> dict:
     """Envia agora o que estiver pendente e devolve a situação."""
+    _so_dono(request)
     try:
         resultado = google_agenda.sincronizar()
         return {**google_agenda.estado(pode_conectar=_pode_conectar(request)), "resultado": resultado}

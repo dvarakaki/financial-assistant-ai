@@ -32,6 +32,7 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import contextvars
 import hashlib
 import html
 import json
@@ -59,7 +60,9 @@ from app.config import (
     GOOGLE_OAUTH_CLIENT_SECRET,
     GOOGLE_OAUTH_CREDENTIALS,
 )
-from app.infra.db import get_conn
+from app.contas import dono_id
+from app.infra.db import como_usuario, get_conn, get_conn_sistema, usuario_atual
+from app.infra.schema import garantir_schema
 
 log = logging.getLogger(__name__)
 
@@ -116,36 +119,20 @@ class _UsarRest(Exception):
 
 # ================================================================ conta
 
-_DDL = """
-CREATE TABLE IF NOT EXISTS google_conta (
-  id             SMALLINT PRIMARY KEY DEFAULT 1 CHECK (id = 1),
-  email          TEXT,
-  refresh_token  TEXT NOT NULL,
-  conectado_em   TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  situacao       TEXT NOT NULL DEFAULT 'ok',
-  ultimo_envio   TIMESTAMPTZ,
-  ultimo_erro    TEXT,
-  ultimo_erro_em TIMESTAMPTZ
-);
-"""
-_tabela_pronta = False
-_trava_tabela = threading.Lock()
+# A tabela google_conta (uma linha só) é criada por app/infra/schema.py. Ela é
+# da conta dono do servidor: o app OAuth está em modo de teste, com o dono como
+# único testador, então só ele conecta. Para as outras contas, a agenda
+# funciona sem o Google (_conta() devolve None).
 
 
 def garantir_tabela() -> None:
-    global _tabela_pronta
-    if _tabela_pronta:
-        return
-    with _trava_tabela:
-        if _tabela_pronta:
-            return
-        conn = get_conn()
-        try:
-            with conn, conn.cursor() as cur:
-                cur.execute(_DDL)
-        finally:
-            conn.close()
-        _tabela_pronta = True
+    garantir_schema()
+
+
+def _do_dono() -> str | None:
+    """O id do dono se for ele quem está usando agora; senão None."""
+    dono = dono_id()
+    return dono if dono and usuario_atual() == dono else None
 
 
 def _cliente() -> tuple[str, str] | None:
@@ -176,12 +163,15 @@ _trava_token = threading.Lock()
 
 
 def _conta(forcar: bool = False) -> dict | None:
-    """A linha de google_conta (ou None), lida no máximo uma vez por minuto."""
+    """A linha de google_conta (ou None), lida no máximo uma vez por minuto.
+    Para quem não é o dono, sempre None: a agenda dele não tem Google."""
     global _conta_lida
+    if not _do_dono():
+        return None
     if not forcar and _conta_lida and monotonic() - _conta_lida[0] < _CACHE_CONTA:
         return _conta_lida[1]
     garantir_tabela()
-    conn = get_conn()
+    conn = get_conn_sistema()
     try:
         with conn, conn.cursor(cursor_factory=RealDictCursor) as cur:
             cur.execute("SELECT * FROM google_conta WHERE id = 1;")
@@ -204,7 +194,7 @@ def _registrar(**campos) -> None:
     if not campos:
         return
     sets = ", ".join(f"{k} = %s" for k in campos)
-    conn = get_conn()
+    conn = get_conn_sistema()
     try:
         with conn, conn.cursor() as cur:
             cur.execute(f"UPDATE google_conta SET {sets} WHERE id = 1;", tuple(campos.values()))
@@ -302,9 +292,11 @@ def concluir_conexao(estado: str, codigo: str) -> dict:
     agenda_primaria = httpx.get(_URL_AGENDA, timeout=20, headers={"Authorization": f"Bearer {dados['access_token']}"})
     email = _json(agenda_primaria).get("id")
 
+    dono = _do_dono()
+    if not dono:
+        raise GoogleErro("Só a conta dona deste servidor conecta o Google Agenda.")
     garantir_tabela()
-    agenda.garantir_colunas()
-    conn = get_conn()
+    conn = get_conn_sistema()
     try:
         with conn, conn.cursor() as cur:
             cur.execute("SELECT email FROM google_conta WHERE id = 1;")
@@ -319,6 +311,11 @@ def concluir_conexao(estado: str, codigo: str) -> dict:
                 """,
                 (email, dados["refresh_token"]),
             )
+    finally:
+        conn.close()
+    conn = get_conn(dono)   # os eventos são da conta do dono
+    try:
+        with conn, conn.cursor() as cur:
             if antes and antes[0] and email and antes[0] != email:
                 # outra conta: as cópias antigas são da conta anterior
                 cur.execute("UPDATE events SET google_id = NULL WHERE google_id IS NOT NULL;")
@@ -347,7 +344,7 @@ def desconectar() -> None:
             httpx.post(_URL_REVOGAR, params={"token": conta["refresh_token"]}, timeout=15)
         except httpx.HTTPError:
             pass   # sem rede: a conta some daqui do mesmo jeito
-        conn = get_conn()
+        conn = get_conn_sistema()
         try:
             with conn, conn.cursor() as cur:
                 cur.execute("DELETE FROM google_conta WHERE id = 1;")
@@ -761,7 +758,8 @@ def eventos_do_periodo(de: date, ate: date) -> list[dict] | None:
 
 def iniciar_leitura(de: date, ate: date) -> Future:
     """Começa a ler o Google em paralelo com a leitura do banco."""
-    return _leitores.submit(eventos_do_periodo, de, ate)
+    # copy_context: a thread do pool não herda a conta da requisição sozinha.
+    return _leitores.submit(contextvars.copy_context().run, eventos_do_periodo, de, ate)
 
 
 def terminar_leitura(leitura: Future, espera: float = 10.0) -> tuple[list[dict], dict]:
@@ -892,9 +890,12 @@ def preparar_mudanca(evento_id: str, mudancas: dict, cancelar: bool) -> tuple[di
 
 
 def _em_segundo_plano(funcao, *args) -> None:
+    dono = usuario_atual()   # a thread nova não herda a conta: vai junto
+
     def rodar():
         try:
-            funcao(*args)
+            with como_usuario(dono):
+                funcao(*args)
             _limpar_cache()
         except Exception as erro:
             log.warning("Google: mudança pedida ao assessor falhou: %s", _motivo(erro))
@@ -937,7 +938,8 @@ def _laco() -> None:
     global _rodando, _de_novo
     while True:
         try:
-            sincronizar()
+            with como_usuario(dono_id()):
+                sincronizar()
         except Exception as erro:
             log.warning("Google: envio falhou: %s", _motivo(erro))
         with _trava_envio:
@@ -957,7 +959,7 @@ def sincronizar(rodadas: int = 5) -> dict:
     if not conta or conta["situacao"] != "ok":
         return {"enviados": 0}
     agenda.garantir_colunas()
-    conn = get_conn()
+    conn = get_conn(_do_dono())
     enviados, erro, falharam = 0, None, set()
     try:
         with conn.cursor() as cur:

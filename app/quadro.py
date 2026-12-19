@@ -23,37 +23,13 @@ from psycopg2.extras import RealDictCursor
 
 from app import agenda, google_agenda
 from app.infra.db import get_conn
+from app.infra.schema import garantir_schema
 
 FUSO = ZoneInfo("America/Sao_Paulo")
 COLUNAS = ("a_fazer", "fazendo", "aguardando", "feito")
 ETIQUETAS = ("trabalho", "estudo", "pessoal")
 
-# O mesmo texto está no schema.sql. Repetido aqui para o deploy não depender
-# de alguém rodar o SQL à mão: a primeira chamada cria as tabelas.
-_DDL = f"""
-CREATE TABLE IF NOT EXISTS quadro_cartoes (
-  id            BIGSERIAL PRIMARY KEY,
-  titulo        TEXT NOT NULL,
-  notas         TEXT,
-  coluna        TEXT NOT NULL DEFAULT 'a_fazer'
-                CHECK (coluna IN ({", ".join(f"'{c}'" for c in COLUNAS)})),
-  etiqueta      TEXT CHECK (etiqueta IN ({", ".join(f"'{e}'" for e in ETIQUETAS)})),
-  horario       TIME,
-  dia           DATE NOT NULL,
-  posicao       DOUBLE PRECISION NOT NULL DEFAULT 0,
-  concluido_em  TIMESTAMPTZ,
-  criado_em     TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  atualizado_em TIMESTAMPTZ NOT NULL DEFAULT NOW()
-);
-CREATE INDEX IF NOT EXISTS idx_quadro_cartoes_dia ON quadro_cartoes (dia);
-CREATE INDEX IF NOT EXISTS idx_quadro_cartoes_coluna ON quadro_cartoes (coluna, posicao);
-
-CREATE TABLE IF NOT EXISTS quadro_ponto (
-  dia           DATE PRIMARY KEY,
-  entrada       TIME NOT NULL,
-  registrado_em TIMESTAMPTZ NOT NULL DEFAULT NOW()
-);
-"""
+# As tabelas (e o user_id de cada conta) são criadas por app/infra/schema.py.
 
 _CAMPOS = "id, titulo, notas, coluna, etiqueta, horario, dia, posicao, concluido_em"
 
@@ -86,12 +62,7 @@ def garantir_tabelas() -> None:
     with _trava_tabelas:
         if _tabelas_prontas:
             return
-        conn = get_conn()
-        try:
-            with conn, conn.cursor() as cur:
-                cur.execute(_DDL)
-        finally:
-            conn.close()
+        garantir_schema()
         _tabelas_prontas = True
 
 
@@ -279,7 +250,7 @@ def gravar_ponto(cur, dia: date, entrada: time | None) -> str:
           COALESCE(%(entrada)s::time,
                    date_trunc('minute', NOW() AT TIME ZONE 'America/Sao_Paulo')::time)
         )
-        ON CONFLICT (dia) DO UPDATE
+        ON CONFLICT (user_id, dia) DO UPDATE
           SET entrada = EXCLUDED.entrada, registrado_em = NOW()
         RETURNING entrada;
         """,
