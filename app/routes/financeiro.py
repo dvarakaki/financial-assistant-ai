@@ -18,7 +18,7 @@ from fastapi.responses import Response
 from psycopg2 import Error as ErroPostgres
 
 from app import extrato, lancamentos, painel
-from app.schemas import LimparLancamentosRequest
+from app.schemas import LancamentoEdicao, LancamentoNovo, LimparLancamentosRequest
 
 log = logging.getLogger(__name__)
 
@@ -110,3 +110,53 @@ def limpar(pedido: LimparLancamentosRequest) -> dict:
         log.exception("Financeiro: falha ao limpar os lançamentos: %s", erro)
         raise HTTPException(status_code=503, detail=_SEM_BANCO)
     return {"apagados": apagados}
+
+
+@router.get("/categorias")
+def categorias() -> dict:
+    """Os nomes das categorias, para os formulários."""
+    try:
+        return {"categorias": lancamentos.listar_categorias()}
+    except (ErroPostgres, RuntimeError) as erro:
+        log.exception("Financeiro: falha ao ler as categorias: %s", erro)
+        raise HTTPException(status_code=503, detail=_SEM_BANCO)
+
+
+@router.post("/lancamentos", status_code=201)
+def criar_lancamento(pedido: LancamentoNovo) -> dict:
+    """Cria um lançamento digitado na tela (sem passar pelo chat)."""
+    try:
+        return lancamentos.criar(**pedido.model_dump())
+    except lancamentos.LancamentoInvalido as erro:
+        raise HTTPException(status_code=422, detail=str(erro))
+    except (ErroPostgres, RuntimeError) as erro:
+        log.exception("Financeiro: falha ao criar o lançamento: %s", erro)
+        raise HTTPException(status_code=503, detail=_SEM_BANCO)
+
+
+@router.put("/lancamentos/{id_}")
+def editar_lancamento(id_: int, pedido: LancamentoEdicao) -> dict:
+    """Altera os campos enviados de um lançamento."""
+    try:
+        feito = lancamentos.editar(id_, pedido.model_dump(exclude_unset=True))
+    except lancamentos.LancamentoInvalido as erro:
+        raise HTTPException(status_code=422, detail=str(erro))
+    except (ErroPostgres, RuntimeError) as erro:
+        log.exception("Financeiro: falha ao editar o lançamento %s: %s", id_, erro)
+        raise HTTPException(status_code=503, detail=_SEM_BANCO)
+    if feito is None:
+        raise HTTPException(status_code=404, detail="Esse lançamento não existe mais.")
+    return feito
+
+
+@router.delete("/lancamentos/{id_}")
+def apagar_lancamento(id_: int) -> dict:
+    """Apaga um lançamento (guarda uma cópia em transactions_removidas)."""
+    try:
+        apagou = lancamentos.apagar_lancamento(id_)
+    except (ErroPostgres, RuntimeError) as erro:
+        log.exception("Financeiro: falha ao apagar o lançamento %s: %s", id_, erro)
+        raise HTTPException(status_code=503, detail=_SEM_BANCO)
+    if not apagou:
+        raise HTTPException(status_code=404, detail="Esse lançamento não existe mais.")
+    return {"apagado": id_}

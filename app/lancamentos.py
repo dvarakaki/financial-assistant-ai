@@ -170,3 +170,112 @@ def limpar(filtros: Filtros) -> int:
             return apagar(cur, filtros)
     finally:
         conn.close()
+
+
+# --- CRUD manual (tela Extrato) ---------------------------------------------
+#
+# A pessoa também pode criar, corrigir e apagar um lançamento direto na tela,
+# sem passar pelo chat. Valem as mesmas regras do assessor: o sinal fica no
+# tipo (valor sempre positivo), o dia é o de Brasília (meio-dia, como o
+# assessor faz quando só o dia é informado) e apagar guarda uma cópia em
+# transactions_removidas.
+
+from datetime import datetime, timedelta, timezone
+
+from app import extrato
+
+_FUSO_BR = timezone(timedelta(hours=-3))
+_TIPO_ID = {"entradas": 1, "saidas": 2}
+_ORIGEM_MANUAL = "Lançamento manual"
+
+
+class LancamentoInvalido(ValueError):
+    """Dado que a pessoa mandou e não dá para gravar (vira 422 na rota)."""
+
+
+def _categoria_id(cur, nome: str | None) -> int:
+    nome = (nome or "").strip() or "outros"
+    cur.execute("SELECT id FROM categories WHERE lower(name) = lower(%s) LIMIT 1;", (nome,))
+    linha = cur.fetchone()
+    if not linha:
+        raise LancamentoInvalido(f"Categoria desconhecida: {nome}.")
+    return int(linha[0])
+
+
+def _meio_dia(dia: date) -> datetime:
+    return datetime(dia.year, dia.month, dia.day, 12, 0, tzinfo=_FUSO_BR)
+
+
+def _ler(cur, id_: int) -> dict | None:
+    cur.execute(
+        f"SELECT {extrato._COLUNAS} FROM transactions t "
+        "LEFT JOIN categories c ON c.id = t.category_id WHERE t.id = %s;",
+        (id_,),
+    )
+    linha = cur.fetchone()
+    return extrato._lancamento(linha) if linha else None
+
+
+def listar_categorias() -> list[str]:
+    conn = get_conn()
+    try:
+        with conn, conn.cursor() as cur:
+            cur.execute("SELECT name FROM categories ORDER BY name;")
+            return [linha[0] for linha in cur.fetchall()]
+    finally:
+        conn.close()
+
+
+def criar(*, tipo: str, valor: float, dia: date, categoria: str | None,
+          descricao: str | None, forma: str | None) -> dict:
+    conn = get_conn()
+    try:
+        with conn, conn.cursor() as cur:
+            cat = _categoria_id(cur, categoria)
+            cur.execute(
+                """INSERT INTO transactions (amount, type, category_id, description, payment_method, occurred_at, source_text)
+                   VALUES (%s, %s, %s, %s, %s, %s, %s) RETURNING id;""",
+                (round(valor, 2), _TIPO_ID[tipo], cat, descricao, forma, _meio_dia(dia), _ORIGEM_MANUAL),
+            )
+            return _ler(cur, cur.fetchone()[0])
+    finally:
+        conn.close()
+
+
+def editar(id_: int, campos: dict) -> dict | None:
+    """Muda só os campos enviados. None se o lançamento não existe."""
+    conn = get_conn()
+    try:
+        with conn, conn.cursor() as cur:
+            atual = _ler(cur, id_)
+            if not atual:
+                return None
+            sets, params = [], []
+            if "tipo" in campos:
+                sets.append("type = %s"); params.append(_TIPO_ID[campos["tipo"]])
+            if "valor" in campos:
+                sets.append("amount = %s"); params.append(round(campos["valor"], 2))
+            if "categoria" in campos:
+                sets.append("category_id = %s"); params.append(_categoria_id(cur, campos["categoria"]))
+            if "descricao" in campos:
+                sets.append("description = %s"); params.append(campos["descricao"])
+            if "forma" in campos:
+                sets.append("payment_method = %s"); params.append(campos["forma"])
+            # Só mexe na data se o dia mudou: a hora original fica como está.
+            if "dia" in campos and campos["dia"].isoformat() != atual["dia"]:
+                sets.append("occurred_at = %s"); params.append(_meio_dia(campos["dia"]))
+            if sets:
+                cur.execute(f"UPDATE transactions SET {', '.join(sets)} WHERE id = %s;", [*params, id_])
+            return _ler(cur, id_)
+    finally:
+        conn.close()
+
+
+def apagar_lancamento(id_: int) -> bool:
+    garantir_lixeira()
+    conn = get_conn()
+    try:
+        with conn, conn.cursor() as cur:
+            return apagar_um(cur, id_) > 0
+    finally:
+        conn.close()

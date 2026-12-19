@@ -227,18 +227,6 @@
       </section>
 
       <div class="sidebar__foot">
-        <div class="segmented" role="group" aria-label="Tema da interface">
-          <button type="button" data-theme-choice="system" aria-pressed="false" title="Seguir o sistema">
-            <span data-icon="monitor"></span>Auto
-          </button>
-          <button type="button" data-theme-choice="light" aria-pressed="false" title="Tema claro">
-            <span data-icon="sun"></span>Claro
-          </button>
-          <button type="button" data-theme-choice="dark" aria-pressed="false" title="Tema escuro">
-            <span data-icon="moon"></span>Escuro
-          </button>
-        </div>
-
         <a class="user" href="conta.html" title="Configurações"${PAGINAS_DA_CONTA.includes(pagina) ? ' aria-current="page"' : ''}>
           <span class="avatar" id="user-avatar" aria-hidden="true">—</span>
           <span class="user__meta">

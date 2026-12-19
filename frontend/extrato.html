@@ -17,7 +17,7 @@
   <link rel="stylesheet" href="assets/css/base.css?v=5" />
   <link rel="stylesheet" href="assets/css/graficos.css" />
   <link rel="stylesheet" href="assets/css/painel.css" />
-  <link rel="stylesheet" href="assets/css/extrato.css" />
+  <link rel="stylesheet" href="assets/css/extrato.css?v=2" />
 </head>
 <body data-page="extrato">
   <a class="skip-link" href="#conteudo">Pular para o extrato</a>
@@ -34,6 +34,9 @@
           <h1 class="page-header__title">Extrato</h1>
         </div>
         <div class="page-header__actions">
+          <button class="btn btn--sm" type="button" id="novo-lancamento">
+            <span data-icon="plus"></span><span>Novo lançamento</span>
+          </button>
           <a class="btn btn--secondary btn--sm" href="extrato.csv" id="baixar" download title="Baixar os lançamentos deste filtro em CSV (abre no Excel e no Google Planilhas)">
             <span data-icon="download"></span><span class="only-desktop">Baixar CSV</span>
           </a>
@@ -136,7 +139,59 @@
       </main>
     </div>
   </div>
-  <script src="assets/js/ui.js?v=8"></script>
-  <script src="assets/js/extrato.js"></script>
+
+  <dialog class="modal" id="janela-lancamento" aria-labelledby="lanc-titulo">
+    <form class="modal__form" id="form-lancamento" novalidate>
+      <div class="modal__head">
+        <h2 class="modal__titulo" id="lanc-titulo">Novo lançamento</h2>
+        <button class="icon-btn" type="button" data-fechar aria-label="Fechar"><span data-icon="x"></span></button>
+      </div>
+      <div class="modal__corpo">
+        <div class="field">
+          <span class="label" id="lanc-rotulo-tipo">Tipo</span>
+          <div class="segmented" id="lanc-tipo" role="group" aria-labelledby="lanc-rotulo-tipo">
+            <button type="button" data-tipo="saidas" aria-pressed="true">Saída</button>
+            <button type="button" data-tipo="entradas" aria-pressed="false">Entrada</button>
+          </div>
+        </div>
+        <div class="modal__linha">
+          <div class="field">
+            <label class="label" for="lanc-valor">Valor (R$)</label>
+            <input class="input num" id="lanc-valor" inputmode="decimal" autocomplete="off" placeholder="0,00" required />
+          </div>
+          <div class="field">
+            <label class="label" for="lanc-dia">Dia</label>
+            <input class="input num" type="date" id="lanc-dia" required />
+          </div>
+        </div>
+        <div class="field">
+          <label class="label" for="lanc-descricao">Descrição</label>
+          <input class="input" id="lanc-descricao" maxlength="200" autocomplete="off" placeholder="Almoço, salário, Uber…" />
+        </div>
+        <div class="modal__linha">
+          <div class="field">
+            <label class="label" for="lanc-categoria">Categoria</label>
+            <select class="input" id="lanc-categoria"></select>
+          </div>
+          <div class="field">
+            <label class="label" for="lanc-forma">Forma de pagamento</label>
+            <input class="input" id="lanc-forma" maxlength="32" autocomplete="off" placeholder="Pix, cartão…" />
+          </div>
+        </div>
+        <p class="field-error" id="lanc-erro" role="alert" hidden></p>
+      </div>
+      <div class="modal__pe">
+        <button class="btn btn--ghost btn--sm modal__excluir" type="button" id="lanc-excluir" hidden>
+          <span data-icon="trash"></span><span>Apagar</span>
+        </button>
+        <span class="modal__espaco"></span>
+        <button class="btn btn--secondary btn--sm" type="button" data-fechar>Cancelar</button>
+        <button class="btn btn--sm" type="submit" id="lanc-salvar">Salvar</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script src="assets/js/ui.js?v=9"></script>
+  <script src="assets/js/extrato.js?v=2"></script>
 </body>
 </html>
