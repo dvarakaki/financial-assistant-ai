@@ -481,6 +481,154 @@
   janela.addEventListener('click', (evento) => { if (evento.target === janela) fecharJanela(); });
   $('novo-lancamento').addEventListener('click', () => abrirJanela());
 
+  /* ------------------------------------------------ importar print do extrato */
+  // O print vai para POST /financeiro/importar-print (a IA lê e classifica
+  // entradas e saídas, sem gravar nada). A pessoa confere, troca o tipo do
+  // que a IA errou, desmarca o que não quer, e só então POST /lancamentos/lote.
+  const janelaPrint = $('janela-print');
+  const areaPrint = $('print-area');
+  const arquivoPrint = $('print-arquivo');
+  const listaPrint = $('print-lista');
+  const botaoImportar = $('print-salvar');
+  let itensPrint = [];          // { dados, incluir }
+
+  function mostrarPrint(etapa) {   // 'envio' | 'lendo' | 'conferencia'
+    $('print-envio').hidden = etapa !== 'envio';
+    $('print-lendo').hidden = etapa !== 'lendo';
+    $('print-conferencia').hidden = etapa !== 'conferencia';
+    $('print-outro').hidden = etapa !== 'conferencia';
+    botaoImportar.hidden = etapa !== 'conferencia';
+  }
+
+  function erroPrint(texto) {
+    const el = $('print-erro');
+    el.textContent = texto || '';
+    el.hidden = !texto;
+  }
+
+  function dataBr(isoDia) { return isoDia.split('-').reverse().join('/'); }
+
+  function pintarConferencia() {
+    const marcados = itensPrint.filter((i) => i.incluir);
+    const soma = (tipo) => marcados.filter((i) => i.dados.tipo === tipo).reduce((t, i) => t + i.dados.valor, 0);
+    const repetidos = itensPrint.filter((i) => i.dados.repetido).length;
+    $('print-resumo').textContent =
+      `${plural(itensPrint.length, 'transação encontrada', 'transações encontradas')}. ` +
+      `Importando ${marcados.length}: entradas ${BRL.format(soma('entradas'))}, saídas ${BRL.format(soma('saidas'))}.` +
+      (repetidos ? ` ${plural(repetidos, 'já parece estar no extrato (desmarcada)', 'já parecem estar no extrato (desmarcadas)')}.` : '') +
+      ' Confira o tipo de cada uma antes de importar.';
+    botaoImportar.disabled = !marcados.length;
+    botaoImportar.textContent = marcados.length ? `Importar ${marcados.length}` : 'Importar';
+
+    listaPrint.replaceChildren(...itensPrint.map((item) => {
+      const d = item.dados;
+      const li = no('li', 'print__item' + (item.incluir ? '' : ' is-fora'));
+      const caixa = document.createElement('input');
+      caixa.type = 'checkbox';
+      caixa.checked = item.incluir;
+      caixa.setAttribute('aria-label', `Importar ${d.descricao || 'lançamento'}`);
+      caixa.addEventListener('change', () => { item.incluir = caixa.checked; pintarConferencia(); });
+      const textos = no('div', 'print__desc');
+      textos.append(no('strong', null, d.descricao || '(sem descrição)'));
+      const sub = no('small', null, `${dataBr(d.dia)} · ${d.categoria}${d.forma ? ' · ' + d.forma : ''}`);
+      if (d.repetido) sub.append(no('span', 'print__repetido', ' · já existe no extrato'));
+      textos.append(sub);
+      const valor = no('span', `print__valor print__valor--${d.tipo}`, (d.tipo === 'entradas' ? '+ ' : '− ') + BRL.format(d.valor));
+      const tipo = no('button', 'print__tipo', d.tipo === 'entradas' ? 'Entrada' : 'Saída');
+      tipo.type = 'button';
+      tipo.title = 'Clique para trocar entre entrada e saída';
+      tipo.addEventListener('click', () => { d.tipo = d.tipo === 'entradas' ? 'saidas' : 'entradas'; pintarConferencia(); });
+      li.append(caixa, textos, valor, tipo);
+      return li;
+    }));
+  }
+
+  function abrirPrint() {
+    itensPrint = [];
+    erroPrint('');
+    arquivoPrint.value = '';
+    mostrarPrint('envio');
+    if (!janelaPrint.open) janelaPrint.showModal();
+    pintarIcones();
+  }
+
+  function fecharPrint() {
+    if (!janelaPrint.open) return;
+    janelaPrint.classList.add('is-fechando');
+    setTimeout(() => { janelaPrint.close(); janelaPrint.classList.remove('is-fechando'); }, 160);
+  }
+
+  function lerComoDataUrl(arquivo) {
+    return new Promise((resolve, reject) => {
+      const leitor = new FileReader();
+      leitor.onload = () => resolve(leitor.result);
+      leitor.onerror = () => reject(new Error('Não consegui abrir esse arquivo.'));
+      leitor.readAsDataURL(arquivo);
+    });
+  }
+
+  async function enviarPrint(arquivo) {
+    if (!arquivo) return;
+    if (!/^image\/(png|jpeg|webp)$/.test(arquivo.type)) { erroPrint('Use um print em PNG, JPG ou WebP.'); return; }
+    if (arquivo.size > 5 * 1024 * 1024) { erroPrint('A imagem passa de 5 MB. Recorte só as transações.'); return; }
+    erroPrint('');
+    mostrarPrint('lendo');
+    try {
+      const imagem = await lerComoDataUrl(arquivo);
+      const resposta = await api('/financeiro/importar-print', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ imagem }),
+      });
+      const corpo = await resposta.json().catch(() => null);
+      if (!resposta.ok) {
+        const detalhe = corpo?.detail;
+        throw new Error(typeof detalhe === 'string' ? detalhe : 'Não consegui ler o print. Tente outro.');
+      }
+      const lista = corpo.lancamentos || [];
+      if (!lista.length) throw new Error('Não achei transações nesse print. Tente um que mostre a lista do extrato.');
+      itensPrint = lista.map((dados) => ({ dados, incluir: !dados.repetido }));
+      mostrarPrint('conferencia');
+      pintarConferencia();
+    } catch (erro) {
+      mostrarPrint('envio');
+      erroPrint(erro.message);
+    }
+  }
+
+  botaoImportar.addEventListener('click', async () => {
+    const corpo = itensPrint.filter((i) => i.incluir).map(({ dados: d }) => ({
+      tipo: d.tipo, valor: d.valor, dia: d.dia, categoria: d.categoria, descricao: d.descricao, forma: d.forma,
+    }));
+    if (!corpo.length) return;
+    botaoImportar.disabled = true;
+    erroPrint('');
+    try {
+      const dados = await enviar('POST', '/financeiro/lancamentos/lote', { lancamentos: corpo });
+      fecharPrint();
+      toast({ tipo: 'ok', titulo: `${plural(dados.criados, 'lançamento importado', 'lançamentos importados')}` });
+      carregar();
+    } catch (erro) {
+      erroPrint(erro.message);
+      botaoImportar.disabled = false;
+    }
+  });
+
+  $('importar-print').addEventListener('click', abrirPrint);
+  $('print-outro').addEventListener('click', abrirPrint);
+  janelaPrint.querySelectorAll('[data-fechar-print]').forEach((b) => b.addEventListener('click', fecharPrint));
+  janelaPrint.addEventListener('click', (evento) => { if (evento.target === janelaPrint) fecharPrint(); });
+  arquivoPrint.addEventListener('change', () => enviarPrint(arquivoPrint.files[0]));
+  ['dragenter', 'dragover'].forEach((nome) => areaPrint.addEventListener(nome, (e) => { e.preventDefault(); areaPrint.classList.add('is-sobre'); }));
+  ['dragleave', 'drop'].forEach((nome) => areaPrint.addEventListener(nome, (e) => { e.preventDefault(); areaPrint.classList.remove('is-sobre'); }));
+  areaPrint.addEventListener('drop', (e) => enviarPrint(e.dataTransfer?.files?.[0]));
+  // Ctrl+V com a janela aberta na etapa de envio: cola o print da área de transferência.
+  document.addEventListener('paste', (e) => {
+    if (!janelaPrint.open || $('print-envio').hidden) return;
+    const arquivo = [...(e.clipboardData?.files || [])].find((f) => f.type.startsWith('image/'));
+    if (arquivo) { e.preventDefault(); enviarPrint(arquivo); }
+  });
+
   /* ------------------------------------------------ eventos */
   function mudou() {
     pintarFiltros();

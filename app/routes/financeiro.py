@@ -14,11 +14,12 @@ from datetime import date, datetime
 from typing import Literal
 
 from fastapi import APIRouter, HTTPException, Query
+from starlette.concurrency import run_in_threadpool
 from fastapi.responses import Response
 from psycopg2 import Error as ErroPostgres
 
-from app import extrato, lancamentos, painel
-from app.schemas import LancamentoEdicao, LancamentoNovo, LimparLancamentosRequest
+from app import extrato, lancamentos, painel, print_extrato
+from app.schemas import LancamentoEdicao, LancamentoNovo, LancamentosLote, LimparLancamentosRequest, PrintExtrato
 
 log = logging.getLogger(__name__)
 
@@ -132,6 +133,41 @@ def criar_lancamento(pedido: LancamentoNovo) -> dict:
     except (ErroPostgres, RuntimeError) as erro:
         log.exception("Financeiro: falha ao criar o lançamento: %s", erro)
         raise HTTPException(status_code=503, detail=_SEM_BANCO)
+
+
+@router.post("/importar-print")
+async def importar_print(pedido: PrintExtrato) -> dict:
+    """Lê um print do extrato do banco e devolve as transações encontradas,
+    já como entrada ou saída. Não grava nada: a pessoa confere e confirma em
+    POST /financeiro/lancamentos/lote."""
+    try:
+        mime, bruto = print_extrato.decodificar(pedido.imagem)
+        categorias = await run_in_threadpool(lancamentos.listar_categorias)
+        itens = await run_in_threadpool(print_extrato.ler, mime, bruto, categorias)
+        await run_in_threadpool(lancamentos.marcar_repetidos, itens)
+    except print_extrato.LeituraInvalida as erro:
+        raise HTTPException(status_code=422, detail=str(erro))
+    except print_extrato.ErroDeLeitura as erro:
+        raise HTTPException(status_code=503, detail=str(erro))
+    except (ErroPostgres, RuntimeError) as erro:
+        log.exception("Financeiro: falha ao importar o print: %s", erro)
+        raise HTTPException(status_code=503, detail=_SEM_BANCO)
+    return {"lancamentos": itens}
+
+
+@router.post("/lancamentos/lote", status_code=201)
+def criar_lote(pedido: LancamentosLote) -> dict:
+    """Cria de uma vez os lançamentos conferidos de um print (tudo ou nada)."""
+    try:
+        criados = lancamentos.criar_varios(
+            [item.model_dump() for item in pedido.lancamentos], origem="Print do extrato"
+        )
+    except lancamentos.LancamentoInvalido as erro:
+        raise HTTPException(status_code=422, detail=str(erro))
+    except (ErroPostgres, RuntimeError) as erro:
+        log.exception("Financeiro: falha ao criar o lote: %s", erro)
+        raise HTTPException(status_code=503, detail=_SEM_BANCO)
+    return {"criados": criados}
 
 
 @router.put("/lancamentos/{id_}")

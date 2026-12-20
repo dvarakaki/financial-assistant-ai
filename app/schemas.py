@@ -254,6 +254,18 @@ class LancamentoNovo(BaseModel):
         return _aparar_texto(valor)
 
 
+class LancamentosLote(BaseModel):
+    """POST /financeiro/lancamentos/lote: os lançamentos conferidos de um print."""
+
+    lancamentos: list[LancamentoNovo] = Field(min_length=1, max_length=100)
+
+
+class PrintExtrato(BaseModel):
+    """POST /financeiro/importar-print: a imagem como data URL base64."""
+
+    imagem: str = Field(min_length=20, max_length=8_000_000)
+
+
 class LancamentoEdicao(BaseModel):
     """PUT /financeiro/lancamentos/{id}: só os campos enviados mudam."""
 

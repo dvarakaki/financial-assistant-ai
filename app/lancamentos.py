@@ -220,6 +220,55 @@ def criar(*, tipo: str, valor: float, dia: date, categoria: str | None,
         conn.close()
 
 
+def criar_varios(itens: list[dict], origem: str = _ORIGEM_MANUAL) -> int:
+    """Cria vários lançamentos de uma vez, na mesma transação: ou entram todos
+    ou nenhum. Cada item tem as chaves de criar(). Devolve quantos entraram."""
+    if not itens:
+        return 0
+    conn = get_conn()
+    try:
+        with conn, conn.cursor() as cur:
+            cats: dict[str, int] = {}
+            for item in itens:
+                chave = (item.get("categoria") or "").strip().lower() or "outros"
+                if chave not in cats:
+                    cats[chave] = _categoria_id(cur, chave)
+                cur.execute(
+                    """INSERT INTO transactions (amount, type, category_id, description, payment_method, occurred_at, source_text)
+                       VALUES (%s, %s, %s, %s, %s, %s, %s);""",
+                    (round(item["valor"], 2), _TIPO_ID[item["tipo"]], cats[chave],
+                     item.get("descricao"), item.get("forma"), _meio_dia(item["dia"]), origem),
+                )
+            return len(itens)
+    finally:
+        conn.close()
+
+
+def marcar_repetidos(candidatos: list[dict]) -> None:
+    """Põe "repetido": True nos candidatos (dicts com tipo, valor, dia ISO) que
+    já existem no extrato com o mesmo dia, tipo e valor, para a pessoa não
+    importar o mesmo print duas vezes por engano."""
+    for c in candidatos:
+        c["repetido"] = False
+    if not candidatos:
+        return
+    dias = sorted(c["dia"] for c in candidatos)
+    conn = get_conn()
+    try:
+        with conn, conn.cursor() as cur:
+            cur.execute(
+                """SELECT (occurred_at AT TIME ZONE 'America/Sao_Paulo')::date, type, amount
+                   FROM transactions
+                   WHERE (occurred_at AT TIME ZONE 'America/Sao_Paulo')::date BETWEEN %s AND %s;""",
+                (dias[0], dias[-1]),
+            )
+            existentes = {(d.isoformat(), int(t), round(float(a), 2)) for d, t, a in cur.fetchall()}
+    finally:
+        conn.close()
+    for c in candidatos:
+        c["repetido"] = (c["dia"], _TIPO_ID[c["tipo"]], round(c["valor"], 2)) in existentes
+
+
 def editar(id_: int, campos: dict) -> dict | None:
     """Muda só os campos enviados. None se o lançamento não existe."""
     conn = get_conn()
