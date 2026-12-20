@@ -1,0 +1,46 @@
+/* Conferência das transações lidas de um print (assets/js/importacao.js):
+   cartão do chat e janela da tela Extrato. A grade segue a largura do lugar
+   onde está, não a da tela. */
+.print { container-type: inline-size; display: flex; flex-direction: column; gap: 12px; }
+.print__lista { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; max-height: min(52vh, 440px); overflow-y: auto; border: 1px solid var(--border); border-radius: var(--r-md, 10px); }
+.print__item { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; gap: 10px; padding: 9px 12px; border-top: 1px solid var(--border); font-size: var(--fs-sm); }
+.print__item:first-child { border-top: 0; }
+.print__item.is-fora { opacity: 0.45; }
+.print__desc { min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.print__desc strong { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.print__desc small { color: var(--text-3); font-size: var(--fs-xs); }
+.print__desc .print__repetido { color: var(--danger-text); }
+.print__valor { font-variant-numeric: tabular-nums; font-weight: 600; white-space: nowrap; }
+.print__valor--entradas { color: var(--ok); }
+.print__valor--saidas { color: var(--danger-text); }
+.print__tipo { font: inherit; font-size: var(--fs-xs); padding: 4px 8px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface); color: var(--text-2); }
+button.print__tipo { cursor: pointer; }
+button.print__tipo:hover { border-color: var(--brand-text); color: var(--text); }
+
+.print__item--edit { grid-template-columns: auto repeat(6, minmax(0, 1fr)); align-items: end; row-gap: 6px; }
+.print__item--edit .print__campo--descricao { grid-column: span 2; }
+.print__campo { display: flex; flex-direction: column; gap: 3px; min-width: 0; font-size: var(--fs-xs); color: var(--text-3); }
+.print__campo .input { padding: 6px 8px; font-size: var(--fs-sm); min-width: 0; }
+.print__item--edit .print__repetido { grid-column: 2 / -1; color: var(--danger-text); font-size: var(--fs-xs); }
+.print__item--edit > input[type="checkbox"] { align-self: center; }
+.print__tipo--entradas { color: var(--ok); border-color: var(--ok); }
+.print__tipo--saidas { color: var(--danger-text); border-color: var(--danger-border); }
+.print__item--edit .print__tipo { padding: 7px 8px; }
+.print__totais { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.print__total { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--r-md, 10px); font-size: var(--fs-xs); color: var(--text-3); }
+.print__total strong { font-size: var(--fs-md, 1rem); font-variant-numeric: tabular-nums; color: var(--text); }
+.print__total strong.print__valor--entradas { color: var(--ok); }
+.print__total strong.print__valor--saidas { color: var(--danger-text); }
+.print__lista--final .print__item { grid-template-columns: auto minmax(0, 1fr) auto; }
+@container (max-width: 779px) {
+  .print__item--edit { grid-template-columns: auto repeat(3, minmax(0, 1fr)); }
+  .print__item--edit > input[type="checkbox"] { grid-row: span 2; }
+}
+@container (max-width: 479px) {
+  .print__item--edit { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 8px; padding: 12px; }
+  .print__item--edit > input[type="checkbox"] { grid-column: 1 / -1; grid-row: auto; justify-self: start; }
+  .print__item--edit .print__campo--descricao,
+  .print__item--edit .print__repetido { grid-column: 1 / -1; }
+  .print__total { padding: 8px; }
+  .print__total strong { font-size: var(--fs-sm); }
+}
