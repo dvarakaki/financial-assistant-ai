@@ -421,6 +421,7 @@ def mensagens_da_conversa(session_id: str, user_id: str) -> list[dict]:
                 "em":       _utc(msg.get("em")),
                 "rota":     msg.get("rota"),
                 "graficos": msg.get("graficos") or [],
+                "importacao": msg.get("importacao"),
             })
     return mensagens
 

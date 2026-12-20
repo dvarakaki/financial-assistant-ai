@@ -56,6 +56,7 @@ class MensagemDaConversa(BaseModel):
     )
     rota: str | None = Field(default=None, description="Especialista que respondeu (só do assessor).")
     graficos: list[dict] = Field(default_factory=list)
+    importacao: dict | None = None
 
 
 class ConversaDetalhe(BaseModel):
