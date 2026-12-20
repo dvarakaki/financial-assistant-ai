@@ -273,6 +273,13 @@ class LancamentosLote(BaseModel):
     lancamentos: list[LancamentoNovo] = Field(min_length=1, max_length=100)
 
 
+class ConfirmarPrint(LancamentosLote):
+    """POST /chat/print/confirmar: o cartão conferido no chat."""
+
+    session_id: str = Field(min_length=1, max_length=128)
+    importacao_id: str = Field(min_length=1, max_length=64)
+
+
 class PrintExtrato(BaseModel):
     """POST /financeiro/importar-print: a imagem como data URL base64."""
 
