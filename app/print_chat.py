@@ -13,13 +13,22 @@ volta ao reabrir a conversa, e o estado dela impede lançar o mesmo duas vezes.
 """
 from __future__ import annotations
 
+import logging
 import uuid
 
 from app import lancamentos, print_extrato
 from app.ao_vivo import AoVivo
 from app.guardrail import anonimizar_entrada
 from app.infra.db import como_usuario
-from app.memory import salvar_mensagem
+from app.memory import mudar_importacao, salvar_mensagem
+
+log = logging.getLogger(__name__)
+
+ORIGEM = "Print do extrato"
+
+
+class JaImportado(Exception):
+    """O cartão já foi confirmado (ou não existe nesta conversa). Vira 409."""
 
 
 def _reais(valor: float) -> str:
@@ -78,3 +87,24 @@ def ler_print(imagem: str, texto: str, session_id: str, user_id: str,
         ao_vivo.importacao = importacao
         ao_vivo.avisar({"type": "importacao", "importacao": importacao})
     return resposta
+
+
+def confirmar(session_id: str, user_id: str, importacao_id: str, itens: list[dict]) -> dict:
+    """Grava os lançamentos conferidos no cartão, todos ou nenhum. O estado
+    muda antes de gravar: dois cliques (ou duas abas) não lançam em dobro."""
+    if not mudar_importacao(session_id, user_id, importacao_id, "pendente", "importada"):
+        raise JaImportado
+    try:
+        registros = lancamentos.criar_varios(itens, origem=ORIGEM)
+    except BaseException:
+        mudar_importacao(session_id, user_id, importacao_id, "importada", "pendente")
+        raise
+
+    n = len(registros)
+    resposta = f"Pronto, lancei {n} {'transação' if n == 1 else 'transações'} do print: {_totais(itens)}."
+    try:
+        salvar_mensagem(session_id, "assistant", resposta, user_id=user_id,
+                        rota="financeiro", registros=registros)
+    except Exception as erro:  # já está no Postgres: o histórico não pode virar erro
+        log.exception("print_chat: lançou, mas não salvou a resposta no histórico: %s", erro)
+    return {"criados": n, "resposta": resposta}
