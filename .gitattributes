@@ -1,0 +1,3 @@
+# Estatística de linguagens do GitHub: documentação e bibliotecas não contam como código do projeto.
+docs/** linguist-documentation
+frontend/assets/vendor/** linguist-vendored
