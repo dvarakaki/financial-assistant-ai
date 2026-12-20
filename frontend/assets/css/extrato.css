@@ -110,7 +110,7 @@
 .modal__pe .modal__excluir { margin-right: 4px; }
 
 /* Importar print do extrato */
-.modal--larga { width: min(680px, calc(100vw - 32px)); }
+.modal--larga { width: min(860px, calc(100vw - 32px)); }
 .print__area { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 32px 20px; text-align: center; border: 1.5px dashed var(--border-strong, var(--border)); border-radius: var(--r-lg, 12px); color: var(--text-2); cursor: pointer; --icon: 28px; transition: border-color var(--dur-fast) var(--ease), background var(--dur-fast) var(--ease); }
 .print__area:hover, .print__area.is-sobre { border-color: var(--brand-text); background: var(--surface-2, var(--ok-soft)); }
 .print__area strong { color: var(--text); font-weight: 600; }
@@ -134,3 +134,24 @@
 .print__tipo { font: inherit; font-size: var(--fs-xs); padding: 4px 8px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface); color: var(--text-2); cursor: pointer; }
 .print__tipo:hover { border-color: var(--brand-text); color: var(--text); }
 @media (max-width: 640px) { .print__item { grid-template-columns: auto minmax(0, 1fr) auto; } .print__tipo { grid-column: 2; justify-self: start; } }
+
+.print__item--edit { grid-template-columns: auto repeat(6, minmax(0, 1fr)); align-items: end; row-gap: 6px; }
+.print__item--edit .print__campo:nth-of-type(1) { grid-column: span 2; }
+.print__campo { display: flex; flex-direction: column; gap: 3px; min-width: 0; font-size: var(--fs-xs); color: var(--text-3); }
+.print__campo .input { padding: 6px 8px; font-size: var(--fs-sm); min-width: 0; }
+.print__item--edit .print__repetido { grid-column: 2 / -1; color: var(--danger-text); font-size: var(--fs-xs); }
+.print__item--edit > input[type="checkbox"] { align-self: center; }
+.print__tipo--entradas { color: var(--ok); border-color: var(--ok); }
+.print__tipo--saidas { color: var(--danger-text); border-color: var(--danger-border); }
+.print__item--edit .print__tipo { padding: 7px 8px; }
+.print__totais { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.print__total { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--r-md, 10px); font-size: var(--fs-xs); color: var(--text-3); }
+.print__total strong { font-size: var(--fs-md, 1rem); font-variant-numeric: tabular-nums; color: var(--text); }
+.print__total strong.print__valor--entradas { color: var(--ok); }
+.print__total strong.print__valor--saidas { color: var(--danger-text); }
+.print__lista--final .print__item { grid-template-columns: auto minmax(0, 1fr) auto; }
+@media (max-width: 640px) {
+  .print__item--edit { grid-template-columns: auto repeat(2, minmax(0, 1fr)); }
+  .print__item--edit .print__campo:nth-of-type(1) { grid-column: span 2; }
+  .print__totais { grid-template-columns: 1fr; }
+}
