@@ -809,6 +809,12 @@
   document.getElementById('anexar').addEventListener('click', () => arquivoAnexo.click());
   document.getElementById('anexo-tirar').addEventListener('click', () => { tirarAnexo(); inputPergunta.focus(); });
   arquivoAnexo.addEventListener('change', () => anexar(arquivoAnexo.files[0]));
+  document.addEventListener('paste', (evento) => {
+    const imagem = [...(evento.clipboardData?.files || [])].find((f) => f.type.startsWith('image/'));
+    if (!imagem) return;
+    evento.preventDefault();
+    anexar(imagem);
+  });
 
   inputPergunta.addEventListener('input', () => {
     ajustarAltura();
