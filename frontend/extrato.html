@@ -17,7 +17,8 @@
   <link rel="stylesheet" href="assets/css/base.css?v=5" />
   <link rel="stylesheet" href="assets/css/graficos.css" />
   <link rel="stylesheet" href="assets/css/painel.css" />
-  <link rel="stylesheet" href="assets/css/extrato.css?v=6" />
+  <link rel="stylesheet" href="assets/css/importacao.css" />
+  <link rel="stylesheet" href="assets/css/extrato.css?v=7" />
 </head>
 <body data-page="extrato">
   <a class="skip-link" href="#conteudo">Pular para o extrato</a>
@@ -214,12 +215,11 @@
         </div>
         <div id="print-final" hidden>
           <p class="print__resumo" id="print-final-resumo" aria-live="polite"></p>
-          <div class="print__totais" id="print-totais"></div>
-          <ul class="print__lista print__lista--final" id="print-lista-final"></ul>
+          <div id="print-lista-final"></div>
         </div>
         <div id="print-conferencia" hidden>
           <p class="print__resumo" id="print-resumo" aria-live="polite"></p>
-          <ul class="print__lista" id="print-lista"></ul>
+          <div id="print-lista"></div>
         </div>
         <p class="field-error" id="print-erro" role="alert" hidden></p>
       </div>
@@ -235,6 +235,7 @@
   </dialog>
 
   <script src="assets/js/ui.js?v=10"></script>
-  <script src="assets/js/extrato.js?v=4"></script>
+  <script src="assets/js/importacao.js"></script>
+  <script src="assets/js/extrato.js?v=5"></script>
 </body>
 </html>
