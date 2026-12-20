@@ -220,26 +220,34 @@ def criar(*, tipo: str, valor: float, dia: date, categoria: str | None,
         conn.close()
 
 
-def criar_varios(itens: list[dict], origem: str = _ORIGEM_MANUAL) -> int:
+def criar_varios(itens: list[dict], origem: str = _ORIGEM_MANUAL) -> list[dict]:
     """Cria vários lançamentos de uma vez, na mesma transação: ou entram todos
-    ou nenhum. Cada item tem as chaves de criar(). Devolve quantos entraram."""
+    ou nenhum. Cada item tem as chaves de criar(). Devolve os registros criados,
+    no formato que o histórico do chat guarda (escritas.nota_dos_registros)."""
     if not itens:
-        return 0
+        return []
     conn = get_conn()
     try:
         with conn, conn.cursor() as cur:
             cats: dict[str, int] = {}
+            registros = []
             for item in itens:
                 chave = (item.get("categoria") or "").strip().lower() or "outros"
                 if chave not in cats:
                     cats[chave] = _categoria_id(cur, chave)
                 cur.execute(
                     """INSERT INTO transactions (amount, type, category_id, description, payment_method, occurred_at, source_text)
-                       VALUES (%s, %s, %s, %s, %s, %s, %s);""",
+                       VALUES (%s, %s, %s, %s, %s, %s, %s) RETURNING id;""",
                     (round(item["valor"], 2), _TIPO_ID[item["tipo"]], cats[chave],
                      item.get("descricao"), item.get("forma"), _meio_dia(item["dia"]), origem),
                 )
-            return len(itens)
+                registros.append({
+                    "acao": "registrado", "id": cur.fetchone()[0],
+                    "tipo": "entrada" if item["tipo"] == "entradas" else "saida",
+                    "valor": round(item["valor"], 2), "dia": item["dia"].isoformat(),
+                    "categoria": chave, "descricao": item.get("descricao"),
+                })
+            return registros
     finally:
         conn.close()
 
