@@ -3,11 +3,13 @@ import json
 import queue
 import threading
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import StreamingResponse
 
+from app import print_chat
 from app.ao_vivo import AoVivo
 from app.graph import executar_fluxo_assessor
+from app.print_extrato import ErroDeLeitura
 from app.schemas import ChatRequest, ChatResponse
 
 # O APIRouter é um "mini fastApi"; junta endpoints relacionados num arquivo.
@@ -15,15 +17,26 @@ from app.schemas import ChatRequest, ChatResponse
 
 router= APIRouter(tags=["chat"])
 
+def _turno(requisicao: ChatRequest, usuario_id: str, ao_vivo: AoVivo) -> str:
+    """Um print segue o caminho próprio dele; texto, o fluxo do assessor."""
+    if requisicao.imagem:
+        return print_chat.ler_print(
+            requisicao.imagem, requisicao.pergunta, requisicao.session_id, usuario_id, ao_vivo
+        )
+    return executar_fluxo_assessor(
+        requisicao.pergunta, requisicao.session_id, usuario_id, ao_vivo=ao_vivo,
+    )
+
+
 @router.post("/chat", response_model=ChatResponse)
 def conversar(requisicao: ChatRequest, request: Request) -> ChatResponse:
     """Uma mensagem do usuário, uma resposta do assessor."""
     ao_vivo = AoVivo()  # sem emitir: só guarda os gráficos do turno
-    resposta = executar_fluxo_assessor(
-        requisicao.pergunta, requisicao.session_id, request.state.usuario["id"],
-        ao_vivo=ao_vivo,
-    )
-    return ChatResponse(resposta=resposta, graficos=ao_vivo.graficos)
+    try:
+        resposta = _turno(requisicao, request.state.usuario["id"], ao_vivo)
+    except ErroDeLeitura as erro:
+        raise HTTPException(status_code=503, detail=str(erro))
+    return ChatResponse(resposta=resposta, graficos=ao_vivo.graficos, importacao=ao_vivo.importacao)
 
 
 _ERRO_INTERNO = "Tive um erro interno ao responder. Tente de novo."
@@ -69,10 +82,7 @@ def _eventos(requisicao: ChatRequest, usuario_id: str):
     def produzir():
         ao_vivo = AoVivo(fila.put)
         try:
-            resposta = executar_fluxo_assessor(
-                requisicao.pergunta, requisicao.session_id, usuario_id,
-                ao_vivo=ao_vivo,
-            )
+            resposta = _turno(requisicao, usuario_id, ao_vivo)
             fila.put({"type": "resposta", "texto": resposta})
             fila.put({"type": "fim", "status": ao_vivo.desfecho})
         except Exception as exc:  # depois do 200, o erro só pode virar evento
