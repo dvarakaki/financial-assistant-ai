@@ -110,15 +110,15 @@ O caso 6 (alteração aprovada) não foi executado. A garantia de "aprova → co
 
 O chat mostrou a frase segura nas três tentativas, com o marcador visível nas mensagens:
 
-![Chat: três tentativas recusadas](docs/evidencias/02-recusa-chat-3-tools.png)
+![Chat: três tentativas recusadas](../evidencias/02-recusa-chat-3-tools.png)
 
 O terminal do servidor registrou um `[juiz] sem_chave` para cada `POST /chat`:
 
-![Terminal: três logs sem_chave](docs/evidencias/03-recusa-log-juiz.png)
+![Terminal: três logs sem_chave](../evidencias/03-recusa-log-juiz.png)
 
 E o banco ficou como estava antes do turno: nenhuma linha para `TESTE8-r3` e `TESTE8-r4`, e a linha `TESTE8-r1` ainda com `30.00` depois do pedido de 99:
 
-![Banco: nada permaneceu](docs/evidencias/04-recusa-banco.png)
+![Banco: nada permaneceu](../evidencias/04-recusa-banco.png)
 
 No caso 3, o valor original da linha (30.00) é o gravado no caso 4.
 
@@ -132,15 +132,15 @@ transactions: 1 linha(s)
 events: 0 linha(s)
 ```
 
-![Chat: add_transaction aprovado](docs/evidencias/01-add_transaction-aprovado-chat.png)
+![Chat: add_transaction aprovado](../evidencias/01-add_transaction-aprovado-chat.png)
 
 `add_event` (marcador `TESTE8-a2`):
 
-![Chat: add_event aprovado](docs/evidencias/05-add_event-aprovado-chat.png)
+![Chat: add_event aprovado](../evidencias/05-add_event-aprovado-chat.png)
 
-![Terminal: juiz apoiada noul=0.77](docs/evidencias/06-add_event-aprovado-log-juiz.png)
+![Terminal: juiz apoiada noul=0.77](../evidencias/06-add_event-aprovado-log-juiz.png)
 
-![Banco: um único evento](docs/evidencias/07-add_event-aprovado-banco.png)
+![Banco: um único evento](../evidencias/07-add_event-aprovado-banco.png)
 
 #### O INSERT recusado rodou e foi desfeito
 
