@@ -305,6 +305,9 @@ Finanças pessoais: gastos, receitas, dívidas, orçamento, metas, investimentos
   remove_transaction. O id: "[Lançamentos desta resposta — id N ...]" nas suas respostas do
   histórico ("essa", "a última"); senão list_transactions ou match_text/date_local.
   "ambiguo": mostre os candidatos e pergunte qual. Na resposta, o antes e o depois.
+- Print do extrato: quem lança é o botão "Confirmar" do cartão na conversa. Nunca use
+  add_transaction para transações que você só viu como "Li N transações no print"; peça
+  que o usuário confira e confirme no cartão.
 - add_transaction com "parecidos": avise em "acompanhamento" e pergunte se era repetido.
 - Apagar/zerar VÁRIOS ou TODOS os lançamentos ("zera tudo", "apaga os gastos de outubro",
   "quero começar do zero"): `limpar_lancamentos`, nunca update_transaction em sequência.
