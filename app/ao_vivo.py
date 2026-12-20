@@ -38,6 +38,8 @@ Emitir = Callable[[dict], None]
 # Passo do fluxo -> (texto enquanto roda, texto ao terminar).
 PASSOS: dict[str, tuple[str, str]] = {
     "verificacao":  ("Verificando a mensagem…", "Mensagem verificada"),
+    "print":        ("Lendo o print do extrato…", "Print lido"),
+    "repetidos":    ("Procurando lançamentos repetidos…", "Repetidos conferidos"),
     "roteador":     ("Entendendo o pedido…", "Pedido entendido"),
     "financeiro":   ("Consultando suas finanças…", "Finanças consultadas"),
     "agenda":       ("Consultando sua agenda…", "Agenda consultada"),
