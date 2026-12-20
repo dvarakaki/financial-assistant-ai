@@ -524,6 +524,8 @@
     return el;
   }
 
+  const CONFIRMACAO = /^\W*(sim|ok|confirm(o|a|ar|ado)|pode (lan[çc]ar|confirmar|salvar)|lan[çc]a(r)?( tudo)?|isso( mesmo)?|t[áa] certo|est[áa] certo)\W*$/i;
+
   /* ------------------------------------------------ passos e raciocínio ao vivo */
   // O POST /chat/stream conta o turno enquanto ele acontece: cada passo do
   // fluxo (e cada consulta que um especialista faz dentro dele) e o resumo
@@ -922,6 +924,16 @@
     evento.preventDefault();
     const pergunta = inputPergunta.value.trim();
     if ((!pergunta && !anexo) || enviando || trocando) return;
+
+    // "confirmo" com um cartão de print aberto é o botão do cartão.
+    if (!anexo && cartaoPendente?.el.isConnected && CONFIRMACAO.test(pergunta)) {
+      inputPergunta.value = '';
+      ajustarAltura();
+      atualizarBotaoEnviar();
+      cartaoPendente.el.scrollIntoView({ block: 'nearest' });
+      cartaoPendente.avancar();
+      return;
+    }
 
     const imagem = anexo;
     adicionar(mensagemUsuario(pergunta, undefined, imagem));
