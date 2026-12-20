@@ -90,7 +90,8 @@ def _llm():
     global _modelo
     if _modelo is None:
         _modelo = ChatGoogleGenerativeAI(
-            api_key=GEMINI_API_KEY, model=GEMINI_MODELO, temperature=0, timeout=60, max_retries=1,
+            api_key=GEMINI_API_KEY, model=GEMINI_MODELO, temperature=0, timeout=60,
+            max_retries=3,  # tentativas: o 503 de "alta demanda" costuma passar na seguinte
         ).with_structured_output(_Leitura)
     return _modelo
 
