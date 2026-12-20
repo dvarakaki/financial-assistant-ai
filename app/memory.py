@@ -172,6 +172,19 @@ def salvar_mensagem(
     )
 
 
+def mudar_importacao(session_id: str, user_id: str, importacao_id: str, de: str, para: str) -> bool:
+    """Troca o estado de um print lido, numa operação só do Mongo: de dois
+    pedidos ao mesmo tempo, um recebe True. False: não existe ou já mudou."""
+    feito = col_sessoes.update_one(
+        {
+            "session_id": session_id, "user_id": user_id,
+            "mensagens": {"$elemMatch": {"importacao.id": importacao_id, "importacao.estado": de}},
+        },
+        {"$set": {"mensagens.$.importacao.estado": para}},
+    )
+    return feito.modified_count == 1
+
+
 # Papéis gravados por salvar_mensagem -> papéis que os agentes entendem.
 _PAPEIS_DOS_AGENTES = {
     "human": "user", "usuario": "user", "user": "user",
