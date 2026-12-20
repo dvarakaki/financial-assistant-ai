@@ -140,13 +140,15 @@ def salvar_mensagem(
     rota: str | None = None,
     graficos: list[dict] | None = None,
     registros: list[dict] | None = None,
+    importacao: dict | None = None,
 ) -> None:
     """Acrescenta uma mensagem à conversa. `em` guarda a hora para a tela do
     histórico; `rota` e `graficos` (só nas respostas do assessor) deixam a
     conversa reaberta igual à que a pessoa viu: o especialista consultado e os
     gráficos aprovados pelo juiz. `registros` são os lançamentos que a
     resposta gravou (app/escritas.py): a tela não os mostra, mas
-    mensagens_recentes os entrega aos agentes no turno seguinte."""
+    mensagens_recentes os entrega aos agentes no turno seguinte. `importacao` é
+    o que foi lido de um print e espera confirmação (app/print_chat.py)."""
     iniciar_sessao(session_id, user_id=user_id)
     doc_id = _doc_id_da_sessao(session_id, user_id)
 
@@ -158,6 +160,8 @@ def salvar_mensagem(
         mensagem["graficos"] = graficos
     if registros:
         mensagem["registros"] = registros
+    if importacao:
+        mensagem["importacao"] = importacao
 
     col_sessoes.update_one(
         {"_id": doc_id},
