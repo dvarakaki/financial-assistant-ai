@@ -339,7 +339,7 @@
   // Põe o texto da resposta, os gráficos (se vieram) e os botões no corpo de
   // uma mensagem do assessor, com os passos acima (se houver). nova: false
   // (conversa reaberta pelo histórico) entra sem a animação dos blocos.
-  function preencherResposta(el, texto, agentes, graficos = [], { nova = true } = {}) {
+  function preencherResposta(el, texto, agentes, graficos = [], { nova = true, importacao = null } = {}) {
     if (nova) el.classList.add('is-nova');
     const podeCopiar = Boolean(navigator.clipboard && window.isSecureContext);
     const tags = (agentes || [])
@@ -370,6 +370,7 @@
       figura.style.setProperty('--i', String(proximo++));
       acoes.before(figura);
     }
+    if (importacao) acoes.before(cartaoImportacao(importacao));
     acoes.style.setProperty('--i', String(proximo));
 
     el.querySelector('[data-copiar]')?.addEventListener('click', async (evento) => {
@@ -396,7 +397,131 @@
     el.className = 'msg msg--assistant';
     el.innerHTML = `${cabecalhoAssessor(em)}</div>`;
     const agentes = ROTULO_DA_ROTA[msg.rota] ? [ROTULO_DA_ROTA[msg.rota]] : [];
-    return preencherResposta(el, msg.texto, agentes, msg.graficos || [], { nova: false });
+    return preencherResposta(el, msg.texto, agentes, msg.graficos || [], { nova: false, importacao: msg.importacao });
+  }
+
+  /* ------------------------------------------------ print do extrato */
+  // O que a IA leu de um print vira um cartão na resposta: a pessoa corrige os
+  // campos, revisa os totais e confirma. Só a confirmação grava
+  // (POST /chat/print/confirmar), e cada cartão só vale uma vez.
+  let cartaoPendente = null;    // o cartão mais recente ainda por confirmar
+  let categorias = null;
+
+  async function lerCategorias() {
+    if (categorias) return categorias;
+    try {
+      const resposta = await api('/financeiro/categorias');
+      if (resposta.ok) categorias = (await resposta.json()).categorias || null;
+    } catch { /* sem a lista, cada linha mostra só a categoria lida */ }
+    return categorias || [];
+  }
+
+  function cartaoImportacao(importacao) {
+    const { preparar, marcados, temInvalido, paraEnviar, editor, resumo, ERRO_CAMPOS } = window.Importacao;
+    const itens = preparar(importacao.itens);
+    const daSessao = sessionId;
+    const el = document.createElement('section');
+    el.className = 'importacao';
+    el.setAttribute('aria-label', 'Transações lidas do print');
+    el.innerHTML = `
+      <span class="importacao__titulo"></span>
+      <div class="importacao__corpo"></div>
+      <p class="field-error" role="alert" hidden></p>
+      <div class="importacao__pe">
+        <button class="btn btn--secondary btn--sm" type="button" data-voltar>Voltar e editar</button>
+        <button class="btn btn--primary btn--sm" type="button" data-avancar></button>
+      </div>`;
+    const titulo = el.querySelector('.importacao__titulo');
+    const corpo = el.querySelector('.importacao__corpo');
+    const erro = el.querySelector('.field-error');
+    const pe = el.querySelector('.importacao__pe');
+    const voltar = el.querySelector('[data-voltar]');
+    const avancar = el.querySelector('[data-avancar]');
+    let revisando = false;
+    let gravando = false;
+
+    function mostrarErro(texto) { erro.textContent = texto; erro.hidden = !texto; }
+
+    async function editar() {
+      revisando = false;
+      titulo.textContent = 'Confira e corrija o que foi lido';
+      voltar.hidden = true;
+      avancar.textContent = 'Revisar';
+      const atualizar = () => { avancar.disabled = !marcados(itens).length; };
+      const nomes = await lerCategorias();
+      corpo.replaceChildren(editor(itens, nomes, atualizar));
+      atualizar();
+    }
+
+    function revisar() {
+      if (temInvalido(itens)) { mostrarErro(ERRO_CAMPOS); return; }
+      mostrarErro('');
+      revisando = true;
+      titulo.textContent = 'Confirme o que vai ser lançado';
+      voltar.hidden = false;
+      avancar.textContent = `Confirmar e lançar ${marcados(itens).length}`;
+      corpo.replaceChildren(resumo(itens));
+    }
+
+    function encerrar(texto) {
+      if (cartaoPendente === controle) cartaoPendente = null;
+      pe.remove();
+      mostrarErro('');
+      titulo.className = 'importacao__feito';
+      titulo.innerHTML = icon('check');
+      titulo.append(texto);
+    }
+
+    async function confirmar() {
+      if (gravando) return;
+      gravando = true;
+      avancar.disabled = voltar.disabled = true;
+      mostrarErro('');
+      try {
+        const resposta = await api('/chat/print/confirmar', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ session_id: daSessao, importacao_id: importacao.id, lancamentos: paraEnviar(itens) }),
+        });
+        const dados = await resposta.json().catch(() => null);
+        if (resposta.status === 409) {
+          corpo.replaceChildren();
+          encerrar('Este print já foi lançado');
+          return;
+        }
+        if (!resposta.ok) {
+          throw new Error(typeof dados?.detail === 'string' ? dados.detail : 'Não consegui lançar. Confira os campos e tente de novo.');
+        }
+        encerrar('Lançado no extrato');
+        if (daSessao !== sessionId) return;   // a pessoa já trocou de conversa
+        const msg = document.createElement('article');
+        msg.className = 'msg msg--assistant';
+        msg.innerHTML = `${cabecalhoAssessor()}</div>`;
+        adicionar(preencherResposta(msg, dados.resposta, [ROTULO_DA_ROTA.financeiro]));
+      } catch (falha) {
+        mostrarErro(falha instanceof TypeError ? 'Não consegui falar com o servidor. Tente de novo.' : falha.message);
+      } finally {
+        gravando = false;
+        avancar.disabled = voltar.disabled = false;
+      }
+    }
+
+    // "confirmo" escrito no chat: do editor leva ao resumo; do resumo, grava.
+    const controle = {
+      el,
+      avancar: () => (revisando ? confirmar() : revisar()),
+    };
+    voltar.addEventListener('click', editar);
+    avancar.addEventListener('click', controle.avancar);
+
+    if (importacao.estado === 'pendente') {
+      cartaoPendente = controle;
+      editar();
+    } else {
+      pe.remove();
+      encerrar('Lançado no extrato');
+    }
+    return el;
   }
 
   /* ------------------------------------------------ passos e raciocínio ao vivo */
@@ -548,7 +673,7 @@
     }
 
     // status: aprovado | segura | bloqueado | erro
-    function concluir({ texto, status, graficos }) {
+    function concluir({ texto, status, graficos, importacao }) {
       if (concluido) return;
       concluido = true;
       clearInterval(relogio);
@@ -572,7 +697,7 @@
       if (status !== 'erro' && !mexeuNoPainel) recolher();
       if (texto != null) {
         const agentes = ROTULO_DA_ROTA[rota] ? [ROTULO_DA_ROTA[rota]] : [];
-        preencherResposta(el, texto, agentes, graficos);
+        preencherResposta(el, texto, agentes, graficos, { importacao });
       }
       if (estavaNoFinal) rolarParaFinal();
     }
@@ -697,16 +822,18 @@
 
       let textoFinal = null;
       let terminou = false;
+      let importacao = null;
       const graficos = [];
       for await (const evento of lerEventos(resposta)) {
         if (evento.type === 'etapa') aoVivo.etapa(evento);
         else if (evento.type === 'pensamento') aoVivo.pensamento(evento);
         else if (evento.type === 'rota') aoVivo.rota(evento.rota);
         else if (evento.type === 'grafico') graficos.push(evento.grafico);
+        else if (evento.type === 'importacao') importacao = evento.importacao;
         else if (evento.type === 'resposta') textoFinal = evento.texto;
         else if (evento.type === 'erro') throw new Error(evento.mensagem || 'O assessor teve um erro interno.');
         else if (evento.type === 'fim') {
-          aoVivo.concluir({ texto: textoFinal ?? '(resposta vazia)', status: evento.status, graficos });
+          aoVivo.concluir({ texto: textoFinal ?? '(resposta vazia)', status: evento.status, graficos, importacao });
           terminou = true;
         }
       }

@@ -382,6 +382,14 @@
 .msg__print { display: block; width: 150px; max-width: 100%; max-height: 190px; object-fit: cover; object-position: top; border-radius: var(--r-md); }
 .msg__print + .msg__texto { margin-top: 8px; }
 
+/* cartão de conferência do print, dentro da resposta */
+.importacao { display: flex; flex-direction: column; gap: 12px; margin-top: 12px; padding: 14px; border: 1px solid var(--border); border-radius: var(--r-xl); background: var(--surface); }
+.importacao .print__lista { max-height: none; }
+.importacao__corpo:empty { display: none; }
+.importacao__titulo { font-size: var(--fs-sm); font-weight: 600; }
+.importacao__pe { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.importacao__feito { display: flex; align-items: center; gap: 8px; font-size: var(--fs-sm); color: var(--ok); --icon: 16px; }
+
 .composer__input {
   flex: 1;
   min-height: 40px;
