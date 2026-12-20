@@ -12,11 +12,20 @@ class ChatRequest(BaseModel):
         examples=["550e8400-e29b-41d4-a716-446655440000"],
     )
     pergunta: str = Field(
-        ...,
-        min_length=1,
-        description="A mensagem do usuário — o que antes vinha do input().",
+        default="",
+        description="A mensagem do usuário. Só pode ficar vazia quando vem um print.",
         examples=["gastei 50 reais no mercado hoje"],
     )
+    imagem: str | None = Field(
+        default=None, min_length=20, max_length=8_000_000,
+        description="Print do extrato do banco, como data URL base64 (app/print_chat.py).",
+    )
+
+    @model_validator(mode="after")
+    def _com_conteudo(self) -> "ChatRequest":
+        if not self.pergunta and not self.imagem:
+            raise ValueError("Mande uma mensagem ou um print.")
+        return self
     
 class ChatResponse(BaseModel):
     """O que a api devolve no POST /chat."""
@@ -26,6 +35,9 @@ class ChatResponse(BaseModel):
         default_factory=list,
         description="Gráficos montados dos dados das tools (formato em app/graficos.py). "
                     "Só vêm junto de resposta aprovada pelo juiz.",
+    )
+    importacao: dict | None = Field(
+        default=None, description="Transações lidas de um print, à espera de confirmação."
     )
 
 class SessionResponse(BaseModel):
