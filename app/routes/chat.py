@@ -5,12 +5,14 @@ import threading
 
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import StreamingResponse
+from psycopg2 import Error as ErroPostgres
 
 from app import print_chat
 from app.ao_vivo import AoVivo
 from app.graph import executar_fluxo_assessor
+from app.lancamentos import LancamentoInvalido
 from app.print_extrato import ErroDeLeitura
-from app.schemas import ChatRequest, ChatResponse
+from app.schemas import ChatRequest, ChatResponse, ConfirmarPrint
 
 # O APIRouter é um "mini fastApi"; junta endpoints relacionados num arquivo.
 # o main.py depois pluca esse conjunto na aplicação
@@ -120,3 +122,20 @@ def conversar_ao_vivo(requisicao: ChatRequest, request: Request) -> StreamingRes
         media_type="application/x-ndjson",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
     )
+
+
+@router.post("/chat/print/confirmar", status_code=201)
+def confirmar_print(pedido: ConfirmarPrint, request: Request) -> dict:
+    """Lança as transações de um print, como a pessoa as deixou no cartão."""
+    try:
+        return print_chat.confirmar(
+            pedido.session_id, request.state.usuario["id"], pedido.importacao_id,
+            [item.model_dump() for item in pedido.lancamentos],
+        )
+    except print_chat.JaImportado:
+        raise HTTPException(status_code=409, detail="Este print já foi lançado.")
+    except LancamentoInvalido as erro:
+        raise HTTPException(status_code=422, detail=str(erro))
+    except (ErroPostgres, RuntimeError) as erro:
+        print(f"[chat/print] não gravou: {type(erro).__name__}: {erro}")
+        raise HTTPException(status_code=503, detail="Não consegui gravar agora, nada foi lançado. Tente de novo em instantes.")
