@@ -18,6 +18,7 @@ Eventos, um dict por linha de NDJSON:
     pensamento  delta[, pai]
     rota        rota (financeiro|agenda|faq|direta)
     grafico     grafico (formato em app/graficos.py; só depois do juiz aprovar)
+    importacao  importacao {id, estado, itens} (print lido; app/print_chat.py)
     resposta    texto                          (pela rota, depois do juiz)
     fim         status (aprovado|segura|bloqueado)
     erro        mensagem
@@ -158,6 +159,8 @@ class AoVivo:
         # Gráficos aprovados no turno. Ficam guardados mesmo sem `emitir`:
         # o POST /chat os devolve junto da resposta.
         self.graficos: list[dict] = []
+        # O que foi lido de um print, à espera da confirmação (app/print_chat.py).
+        self.importacao: dict | None = None
 
     @property
     def ligado(self) -> bool:
