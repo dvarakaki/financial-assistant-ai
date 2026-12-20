@@ -87,7 +87,8 @@ def _eventos(requisicao: ChatRequest, usuario_id: str):
             fila.put({"type": "fim", "status": ao_vivo.desfecho})
         except Exception as exc:  # depois do 200, o erro só pode virar evento
             print(f"[chat/stream] o fluxo falhou: {type(exc).__name__}: {exc}")
-            fila.put({"type": "erro", "mensagem": _SEM_COTA if _sem_cota(exc) else _ERRO_INTERNO})
+            mensagem = str(exc) if isinstance(exc, ErroDeLeitura) else _ERRO_INTERNO
+            fila.put({"type": "erro", "mensagem": _SEM_COTA if _sem_cota(exc) else mensagem})
         finally:
             fila.put(_FIM_DO_STREAM)
 
