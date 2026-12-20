@@ -7,6 +7,7 @@
 (function () {
   'use strict';
 
+  const BRL = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
   const DATA_VALIDA = /^\d{4}-\d{2}-\d{2}$/;
   const TIPOS = { entradas: 'Entrada', saidas: 'Saída' };
 
@@ -17,6 +18,7 @@
     return el;
   }
   const maiuscula = (t) => (t ? t[0].toUpperCase() + t.slice(1) : '');
+  const dataBr = (iso) => iso.split('-').reverse().join('/');
 
   // "1.234,56", "1234.56" e "32" viram número; qualquer outra coisa, NaN.
   function lerValor(texto) {
@@ -106,6 +108,44 @@
     return caixa;
   }
 
+  // O que vai ser gravado, só para ler, com os totais.
+  function resumo(itens) {
+    const lista = marcados(itens).map((i) => i.dados);
+    const soma = (tipo) => lista.filter((d) => d.tipo === tipo).reduce((t, d) => t + d.valor, 0);
+    const entradas = soma('entradas');
+    const saidas = soma('saidas');
+
+    const total = (rotulo, valor, classe) => {
+      const el = no('div', 'print__total');
+      el.append(no('span', null, rotulo), no('strong', classe, BRL.format(valor)));
+      return el;
+    };
+    const totais = no('div', 'print__totais');
+    totais.append(
+      total('Entradas', entradas, 'print__valor--entradas'),
+      total('Saídas', saidas, 'print__valor--saidas'),
+      total('Saldo do print', entradas - saidas, ''),
+    );
+
+    const ul = no('ul', 'print__lista print__lista--final');
+    ul.append(...lista.map((d) => {
+      const li = no('li', 'print__item');
+      const textos = no('div', 'print__desc');
+      const detalhes = [dataBr(d.dia), maiuscula(d.categoria), d.forma].filter(Boolean).join(' · ');
+      textos.append(no('strong', null, d.descricao || '(sem descrição)'), no('small', null, detalhes));
+      li.append(
+        no('span', `print__tipo print__tipo--${d.tipo}`, TIPOS[d.tipo]),
+        textos,
+        no('span', `print__valor print__valor--${d.tipo}`, `${d.tipo === 'entradas' ? '+' : '−'} ${BRL.format(d.valor)}`),
+      );
+      return li;
+    }));
+
+    const caixa = no('div', 'print');
+    caixa.append(totais, ul);
+    return caixa;
+  }
+
   // Confere tipo e tamanho e devolve a imagem como data URL.
   async function lerImagem(arquivo) {
     if (!/^image\/(png|jpeg|webp)$/.test(arquivo.type)) throw new Error('Use um print em PNG, JPG ou WebP.');
@@ -120,5 +160,5 @@
 
   const ERRO_CAMPOS = 'Há um valor ou dia inválido. Informe um valor maior que zero (como 32,50) e uma data válida.';
 
-  window.Importacao = { preparar, marcados, temInvalido, paraEnviar, editor, lerImagem, lerValor, ERRO_CAMPOS };
+  window.Importacao = { preparar, marcados, temInvalido, paraEnviar, editor, resumo, lerImagem, lerValor, ERRO_CAMPOS };
 })();
