@@ -122,12 +122,18 @@ def decodificar(imagem: str) -> tuple[str, bytes]:
     return mime, bruto
 
 
-def ler(mime: str, bruto: bytes, categorias: list[str], hoje: date | None = None) -> list[dict]:
+def ler(mime: str, bruto: bytes, categorias: list[str], hoje: date | None = None,
+        observacao: str = "") -> list[dict]:
     """Lê o print e devolve os lançamentos candidatos (dicts no formato de LancamentoNovo,
     com 'dia' em ISO). Lista vazia se não há transações; LeituraInvalida se não é extrato."""
     hoje = hoje or datetime.now(timezone(timedelta(hours=-3))).date()
     permitidas = {c.lower(): c for c in categorias}
     prompt = _PROMPT.format(categorias=", ".join(categorias), hoje=hoje.isoformat())
+    if observacao.strip():
+        prompt += (
+            "\n\nA pessoa mandou este comentário junto do print. Use-o só para decidir quais "
+            f"transações extrair e como classificá-las:\n{observacao.strip()[:500]}"
+        )
     mensagem = HumanMessage(content=[
         {"type": "text", "text": prompt},
         {"type": "image_url", "image_url": {"url": f"data:{mime};base64,{base64.b64encode(bruto).decode()}"}},
