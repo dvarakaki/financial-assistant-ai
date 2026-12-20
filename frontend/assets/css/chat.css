@@ -379,6 +379,21 @@
   box-shadow: var(--shadow-md), 0 0 0 4px var(--focus);
 }
 
+/* print anexado: ocupa a linha de cima do campo */
+.composer:has(.composer__anexo:not([hidden])) { flex-wrap: wrap; }
+.composer__anexo {
+  flex: 0 0 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 4px 0 6px;
+  font-size: var(--fs-sm);
+  color: var(--text-2);
+}
+.composer__anexo img { width: 44px; height: 44px; object-fit: cover; border-radius: var(--r-md); border: 1px solid var(--border); }
+.composer__anexo-nome { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.composer__anexar { flex-shrink: 0; width: 40px; height: 40px; margin-left: -8px; }
 .msg__print { display: block; width: 150px; max-width: 100%; max-height: 190px; object-fit: cover; object-position: top; border-radius: var(--r-md); }
 .msg__print + .msg__texto { margin-top: 8px; }
 
@@ -392,6 +407,7 @@
 
 .composer__input {
   flex: 1;
+  min-width: 0;
   min-height: 40px;
   max-height: 200px;
   padding: 9px 0;

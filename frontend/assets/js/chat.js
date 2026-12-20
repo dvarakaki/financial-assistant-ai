@@ -774,8 +774,41 @@
   }
 
   function atualizarBotaoEnviar() {
-    botaoEnviar.disabled = enviando || !inputPergunta.value.trim();
+    botaoEnviar.disabled = enviando || (!inputPergunta.value.trim() && !anexo);
   }
+
+  /* ------------------------------------------------ anexo (print) */
+  let anexo = null;             // data URL do print que vai na próxima mensagem
+  const caixaAnexo = document.getElementById('anexo');
+  const arquivoAnexo = document.getElementById('anexo-arquivo');
+
+  function tirarAnexo() {
+    anexo = null;
+    caixaAnexo.hidden = true;
+    document.getElementById('anexo-imagem').removeAttribute('src');
+    arquivoAnexo.value = '';
+    atualizarBotaoEnviar();
+  }
+
+  async function anexar(arquivo) {
+    if (!arquivo || enviando) return;
+    try {
+      anexo = await window.Importacao.lerImagem(arquivo);
+    } catch (erro) {
+      arquivoAnexo.value = '';
+      toast({ tipo: 'erro', titulo: 'Não deu para anexar', texto: erro.message });
+      return;
+    }
+    document.getElementById('anexo-imagem').src = anexo;
+    document.getElementById('anexo-nome').textContent = 'Print do extrato';
+    caixaAnexo.hidden = false;
+    atualizarBotaoEnviar();
+    inputPergunta.focus();
+  }
+
+  document.getElementById('anexar').addEventListener('click', () => arquivoAnexo.click());
+  document.getElementById('anexo-tirar').addEventListener('click', () => { tirarAnexo(); inputPergunta.focus(); });
+  arquivoAnexo.addEventListener('change', () => anexar(arquivoAnexo.files[0]));
 
   inputPergunta.addEventListener('input', () => {
     ajustarAltura();
@@ -799,7 +832,7 @@
   });
 
   /* ------------------------------------------------ envio */
-  async function perguntar(pergunta) {
+  async function perguntar(pergunta, imagem = null) {
     enviando = true;
     // o menu lateral lê isto para não apagar a conversa no meio da resposta
     document.body.dataset.respondendo = '';
@@ -812,7 +845,7 @@
       const resposta = await api('/chat/stream', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ pergunta, session_id: sessionId }),
+        body: JSON.stringify({ pergunta, session_id: sessionId, imagem }),
       });
 
       if (!resposta.ok) {
@@ -848,7 +881,7 @@
           : erro.message,
         () => {
           tirarDaLista(aoVivo.el);
-          perguntar(pergunta);
+          perguntar(pergunta, imagem);
         },
       ));
       console.error(erro);
@@ -867,12 +900,14 @@
   composer.addEventListener('submit', (evento) => {
     evento.preventDefault();
     const pergunta = inputPergunta.value.trim();
-    if (!pergunta || enviando || trocando) return;
+    if ((!pergunta && !anexo) || enviando || trocando) return;
 
-    adicionar(mensagemUsuario(pergunta));
+    const imagem = anexo;
+    adicionar(mensagemUsuario(pergunta, undefined, imagem));
     inputPergunta.value = '';
+    tirarAnexo();
     ajustarAltura();
-    perguntar(pergunta);
+    perguntar(pergunta, imagem);
   });
 
   /* ------------------------------------------------ início */

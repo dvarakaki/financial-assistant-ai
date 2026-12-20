@@ -94,6 +94,15 @@
       <div class="composer-wrap">
         <form class="composer" id="composer" autocomplete="off">
           <label class="sr-only" for="pergunta">Mensagem para o assessor</label>
+          <div class="composer__anexo" id="anexo" hidden>
+            <img id="anexo-imagem" alt="Print anexado" />
+            <span class="composer__anexo-nome" id="anexo-nome"></span>
+            <button class="icon-btn" type="button" id="anexo-tirar" aria-label="Tirar o print" title="Tirar o print"><span data-icon="x"></span></button>
+          </div>
+          <input type="file" id="anexo-arquivo" accept="image/png,image/jpeg,image/webp" hidden />
+          <button class="icon-btn composer__anexar" type="button" id="anexar" aria-label="Anexar print do extrato" title="Anexar print do extrato">
+            <span data-icon="image"></span>
+          </button>
           <textarea
             class="composer__input"
             id="pergunta"
