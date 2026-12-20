@@ -379,6 +379,9 @@
   box-shadow: var(--shadow-md), 0 0 0 4px var(--focus);
 }
 
+.msg__print { display: block; width: 150px; max-width: 100%; max-height: 190px; object-fit: cover; object-position: top; border-radius: var(--r-md); }
+.msg__print + .msg__texto { margin-top: 8px; }
+
 .composer__input {
   flex: 1;
   min-height: 40px;

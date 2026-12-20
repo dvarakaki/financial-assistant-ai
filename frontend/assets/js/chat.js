@@ -302,14 +302,27 @@
     thread.scrollTo({ top: thread.scrollHeight, behavior: suave ? 'smooth' : 'auto' });
   }
 
-  function mensagemUsuario(texto, em) {
+  function mensagemUsuario(texto, em, imagem = null) {
     const el = document.createElement('article');
     el.className = 'msg msg--user';
     el.innerHTML = `
       <span class="sr-only">Você disse:</span>
       <div class="msg__bubble"></div>
       ${marcaDeTempo(em)}`;
-    el.querySelector('.msg__bubble').textContent = texto;
+    const bolha = el.querySelector('.msg__bubble');
+    if (!imagem) { bolha.textContent = texto; return el; }
+    const foto = document.createElement('img');
+    foto.className = 'msg__print';
+    foto.alt = 'Print do extrato';
+    foto.src = imagem;
+    foto.addEventListener('load', rolarParaFinal, { once: true });
+    bolha.append(foto);
+    if (texto) {
+      const legenda = document.createElement('div');
+      legenda.className = 'msg__texto';
+      legenda.textContent = texto;
+      bolha.append(legenda);
+    }
     return el;
   }
 
