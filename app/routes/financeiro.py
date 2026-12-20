@@ -167,7 +167,7 @@ def criar_lote(pedido: LancamentosLote) -> dict:
     except (ErroPostgres, RuntimeError) as erro:
         log.exception("Financeiro: falha ao criar o lote: %s", erro)
         raise HTTPException(status_code=503, detail=_SEM_BANCO)
-    return {"criados": criados}
+    return {"criados": len(criados)}
 
 
 @router.put("/lancamentos/{id_}")
