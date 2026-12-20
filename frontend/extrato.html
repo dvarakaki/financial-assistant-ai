@@ -17,7 +17,7 @@
   <link rel="stylesheet" href="assets/css/base.css?v=5" />
   <link rel="stylesheet" href="assets/css/graficos.css" />
   <link rel="stylesheet" href="assets/css/painel.css" />
-  <link rel="stylesheet" href="assets/css/extrato.css?v=3" />
+  <link rel="stylesheet" href="assets/css/extrato.css?v=4" />
 </head>
 <body data-page="extrato">
   <a class="skip-link" href="#conteudo">Pular para o extrato</a>
@@ -212,6 +212,11 @@
         <div class="print__lendo" id="print-lendo" hidden role="status">
           <span class="print__spinner" aria-hidden="true"></span><span>Lendo o print…</span>
         </div>
+        <div id="print-final" hidden>
+          <p class="print__resumo" id="print-final-resumo" aria-live="polite"></p>
+          <div class="print__totais" id="print-totais"></div>
+          <ul class="print__lista print__lista--final" id="print-lista-final"></ul>
+        </div>
         <div id="print-conferencia" hidden>
           <p class="print__resumo" id="print-resumo" aria-live="polite"></p>
           <ul class="print__lista" id="print-lista"></ul>
@@ -220,14 +225,16 @@
       </div>
       <div class="modal__pe">
         <button class="btn btn--ghost btn--sm" type="button" id="print-outro" hidden>Escolher outro print</button>
+        <button class="btn btn--ghost btn--sm" type="button" id="print-voltar" hidden>Voltar e editar</button>
         <span class="modal__espaco"></span>
         <button class="btn btn--secondary btn--sm" type="button" data-fechar-print>Cancelar</button>
-        <button class="btn btn--sm" type="button" id="print-salvar" disabled>Importar</button>
+        <button class="btn btn--sm" type="button" id="print-revisar" hidden>Revisar</button>
+        <button class="btn btn--sm" type="button" id="print-salvar" hidden>Confirmar e importar</button>
       </div>
     </div>
   </dialog>
 
   <script src="assets/js/ui.js?v=10"></script>
-  <script src="assets/js/extrato.js?v=3"></script>
+  <script src="assets/js/extrato.js?v=4"></script>
 </body>
 </html>

@@ -492,12 +492,16 @@
   const botaoImportar = $('print-salvar');
   let itensPrint = [];          // { dados, incluir }
 
-  function mostrarPrint(etapa) {   // 'envio' | 'lendo' | 'conferencia'
+  function mostrarPrint(etapa) {   // 'envio' | 'lendo' | 'conferencia' | 'final'
     $('print-envio').hidden = etapa !== 'envio';
     $('print-lendo').hidden = etapa !== 'lendo';
     $('print-conferencia').hidden = etapa !== 'conferencia';
+    $('print-final').hidden = etapa !== 'final';
     $('print-outro').hidden = etapa !== 'conferencia';
-    botaoImportar.hidden = etapa !== 'conferencia';
+    $('print-revisar').hidden = etapa !== 'conferencia';
+    $('print-voltar').hidden = etapa !== 'final';
+    botaoImportar.hidden = etapa !== 'final';
+    janelaPrint.dataset.etapa = etapa;
   }
 
   function erroPrint(texto) {
@@ -507,40 +511,94 @@
   }
 
   function dataBr(isoDia) { return isoDia.split('-').reverse().join('/'); }
+  const maiuscula = (n) => n[0].toUpperCase() + n.slice(1);
 
+  function totais(itens) {
+    const soma = (tipo) => itens.filter((i) => i.dados.tipo === tipo).reduce((t, i) => t + i.dados.valor, 0);
+    const entradas = soma('entradas');
+    const saidas = soma('saidas');
+    return { entradas, saidas, saldo: entradas - saidas };
+  }
+
+  // Etapa 1: cada campo da leitura pode ser corrigido.
   function pintarConferencia() {
     const marcados = itensPrint.filter((i) => i.incluir);
-    const soma = (tipo) => marcados.filter((i) => i.dados.tipo === tipo).reduce((t, i) => t + i.dados.valor, 0);
     const repetidos = itensPrint.filter((i) => i.dados.repetido).length;
     $('print-resumo').textContent =
-      `${plural(itensPrint.length, 'transação encontrada', 'transações encontradas')}. ` +
-      `Importando ${marcados.length}: entradas ${BRL.format(soma('entradas'))}, saídas ${BRL.format(soma('saidas'))}.` +
-      (repetidos ? ` ${plural(repetidos, 'já parece estar no extrato (desmarcada)', 'já parecem estar no extrato (desmarcadas)')}.` : '') +
-      ' Confira o tipo de cada uma antes de importar.';
-    botaoImportar.disabled = !marcados.length;
-    botaoImportar.textContent = marcados.length ? `Importar ${marcados.length}` : 'Importar';
+      `A IA leu ${plural(itensPrint.length, 'transação', 'transações')}. Confira cada campo e corrija o que estiver errado` +
+      ` (valor, dia, descrição, categoria e se é entrada ou saída). Desmarque o que não quer importar.` +
+      (repetidos ? ` ${plural(repetidos, 'já parece estar no extrato (desmarcada)', 'já parecem estar no extrato (desmarcadas)')}.` : '');
+    $('print-revisar').disabled = !marcados.length;
 
     listaPrint.replaceChildren(...itensPrint.map((item) => {
       const d = item.dados;
-      const li = no('li', 'print__item' + (item.incluir ? '' : ' is-fora'));
+      const li = no('li', 'print__item print__item--edit' + (item.incluir ? '' : ' is-fora'));
       const caixa = document.createElement('input');
       caixa.type = 'checkbox';
       caixa.checked = item.incluir;
       caixa.setAttribute('aria-label', `Importar ${d.descricao || 'lançamento'}`);
-      caixa.addEventListener('change', () => { item.incluir = caixa.checked; pintarConferencia(); });
-      const textos = no('div', 'print__desc');
-      textos.append(no('strong', null, d.descricao || '(sem descrição)'));
-      const sub = no('small', null, `${dataBr(d.dia)} · ${d.categoria}${d.forma ? ' · ' + d.forma : ''}`);
-      if (d.repetido) sub.append(no('span', 'print__repetido', ' · já existe no extrato'));
-      textos.append(sub);
-      const valor = no('span', `print__valor print__valor--${d.tipo}`, (d.tipo === 'entradas' ? '+ ' : '− ') + BRL.format(d.valor));
-      const tipo = no('button', 'print__tipo', d.tipo === 'entradas' ? 'Entrada' : 'Saída');
+      caixa.addEventListener('change', () => { item.incluir = caixa.checked; li.classList.toggle('is-fora', !item.incluir); $('print-revisar').disabled = !itensPrint.some((i) => i.incluir); });
+
+      const campo = (rotulo, el) => { const f = no('label', 'print__campo'); f.append(no('span', null, rotulo), el); return f; };
+      const desc = document.createElement('input');
+      desc.className = 'input'; desc.maxLength = 200; desc.value = d.descricao || '';
+      desc.addEventListener('input', () => { d.descricao = desc.value.trim() || null; });
+      const valor = document.createElement('input');
+      valor.className = 'input num'; valor.inputMode = 'decimal'; valor.value = d.valor.toFixed(2).replace('.', ',');
+      valor.addEventListener('input', () => {
+        const v = lerValor(valor.value);
+        valor.setAttribute('aria-invalid', String(!(v > 0)));
+        if (v > 0) d.valor = v;
+        item.valorInvalido = !(v > 0);
+      });
+      const dia = document.createElement('input');
+      dia.className = 'input num'; dia.type = 'date'; dia.value = d.dia;
+      dia.addEventListener('input', () => { if (DATA_VALIDA.test(dia.value)) d.dia = dia.value; item.diaInvalido = !DATA_VALIDA.test(dia.value); });
+      const cat = document.createElement('select');
+      cat.className = 'input';
+      cat.replaceChildren(...categoriasNomes.map((n) => new Option(maiuscula(n), n)));
+      cat.value = categoriasNomes.find((n) => n.toLowerCase() === (d.categoria || '').toLowerCase()) || 'outros';
+      d.categoria = cat.value;
+      cat.addEventListener('change', () => { d.categoria = cat.value; });
+      const tipo = no('button', `print__tipo print__tipo--${d.tipo}`, d.tipo === 'entradas' ? 'Entrada' : 'Saída');
       tipo.type = 'button';
       tipo.title = 'Clique para trocar entre entrada e saída';
-      tipo.addEventListener('click', () => { d.tipo = d.tipo === 'entradas' ? 'saidas' : 'entradas'; pintarConferencia(); });
-      li.append(caixa, textos, valor, tipo);
+      tipo.addEventListener('click', () => {
+        d.tipo = d.tipo === 'entradas' ? 'saidas' : 'entradas';
+        tipo.textContent = d.tipo === 'entradas' ? 'Entrada' : 'Saída';
+        tipo.className = `print__tipo print__tipo--${d.tipo}`;
+      });
+      const aviso = d.repetido ? no('small', 'print__repetido', 'Já existe no extrato com o mesmo dia, tipo e valor.') : null;
+      li.append(caixa, campo('Descrição', desc), campo('Valor (R$)', valor), campo('Dia', dia), campo('Categoria', cat), campo('Tipo', tipo));
+      if (aviso) li.append(aviso);
       return li;
     }));
+  }
+
+  // Etapa 2: tudo como vai ser gravado, só para ler, com os totais.
+  function pintarFinal() {
+    const marcados = itensPrint.filter((i) => i.incluir);
+    const t = totais(marcados);
+    $('print-final-resumo').textContent =
+      `Confirme o que foi lido: ${plural(marcados.length, 'lançamento será importado', 'lançamentos serão importados')}. ` +
+      'Se algo estiver errado, volte e edite.';
+    const cartao = (rotulo, valor, classe) => { const c = no('div', 'print__total'); c.append(no('span', null, rotulo), no('strong', classe, BRL.format(valor))); return c; };
+    $('print-totais').replaceChildren(
+      cartao('Entradas', t.entradas, 'print__valor--entradas'),
+      cartao('Saídas', t.saidas, 'print__valor--saidas'),
+      cartao('Saldo do print', t.saldo, ''),
+    );
+    $('print-lista-final').replaceChildren(...marcados.map(({ dados: d }) => {
+      const li = no('li', 'print__item');
+      const textos = no('div', 'print__desc');
+      textos.append(no('strong', null, d.descricao || '(sem descrição)'),
+        no('small', null, `${dataBr(d.dia)} · ${maiuscula(d.categoria)}${d.forma ? ' · ' + d.forma : ''}`));
+      li.append(no('span', `print__tipo print__tipo--${d.tipo}`, d.tipo === 'entradas' ? 'Entrada' : 'Saída'), textos,
+        no('span', `print__valor print__valor--${d.tipo}`, (d.tipo === 'entradas' ? '+ ' : '− ') + BRL.format(d.valor)));
+      return li;
+    }));
+    botaoImportar.disabled = !marcados.length;
+    botaoImportar.textContent = `Confirmar e importar ${marcados.length}`;
   }
 
   function abrirPrint() {
@@ -588,6 +646,7 @@
       const lista = corpo.lancamentos || [];
       if (!lista.length) throw new Error('Não achei transações nesse print. Tente um que mostre a lista do extrato.');
       itensPrint = lista.map((dados) => ({ dados, incluir: !dados.repetido }));
+      await garantirCategorias();
       mostrarPrint('conferencia');
       pintarConferencia();
     } catch (erro) {
@@ -595,6 +654,16 @@
       erroPrint(erro.message);
     }
   }
+
+  $('print-revisar').addEventListener('click', () => {
+    const marcados = itensPrint.filter((i) => i.incluir);
+    const ruim = marcados.find((i) => i.valorInvalido || i.diaInvalido);
+    if (ruim) { erroPrint('Há um valor ou dia inválido. Informe um valor maior que zero (como 32,50) e uma data válida.'); return; }
+    erroPrint('');
+    pintarFinal();
+    mostrarPrint('final');
+  });
+  $('print-voltar').addEventListener('click', () => { erroPrint(''); mostrarPrint('conferencia'); });
 
   botaoImportar.addEventListener('click', async () => {
     const corpo = itensPrint.filter((i) => i.incluir).map(({ dados: d }) => ({
