@@ -17,7 +17,7 @@
   <link rel="stylesheet" href="assets/css/base.css?v=5" />
   <link rel="stylesheet" href="assets/css/graficos.css" />
   <link rel="stylesheet" href="assets/css/painel.css" />
-  <link rel="stylesheet" href="assets/css/extrato.css?v=2" />
+  <link rel="stylesheet" href="assets/css/extrato.css?v=3" />
 </head>
 <body data-page="extrato">
   <a class="skip-link" href="#conteudo">Pular para o extrato</a>
@@ -34,6 +34,9 @@
           <h1 class="page-header__title">Extrato</h1>
         </div>
         <div class="page-header__actions">
+          <button class="btn btn--secondary btn--sm" type="button" id="importar-print" title="Mandar um print do extrato do banco e importar as transações">
+            <span data-icon="image"></span><span class="only-desktop">Importar print</span>
+          </button>
           <button class="btn btn--sm" type="button" id="novo-lancamento">
             <span data-icon="plus"></span><span>Novo lançamento</span>
           </button>
@@ -191,7 +194,40 @@
     </form>
   </dialog>
 
+  <dialog class="modal modal--larga" id="janela-print" aria-labelledby="print-titulo">
+    <div class="modal__form">
+      <div class="modal__head">
+        <h2 class="modal__titulo" id="print-titulo">Importar print do extrato</h2>
+        <button class="icon-btn" type="button" data-fechar-print aria-label="Fechar"><span data-icon="x"></span></button>
+      </div>
+      <div class="modal__corpo">
+        <div id="print-envio">
+          <label class="print__area" id="print-area" for="print-arquivo">
+            <span data-icon="image"></span>
+            <strong>Escolha, arraste ou cole (Ctrl+V) o print</strong>
+            <span class="print__dica">PNG, JPG ou WebP, até 5 MB. A IA lê as últimas transações e separa entradas e saídas; você confere antes de salvar.</span>
+          </label>
+          <input type="file" id="print-arquivo" accept="image/png,image/jpeg,image/webp" hidden />
+        </div>
+        <div class="print__lendo" id="print-lendo" hidden role="status">
+          <span class="print__spinner" aria-hidden="true"></span><span>Lendo o print…</span>
+        </div>
+        <div id="print-conferencia" hidden>
+          <p class="print__resumo" id="print-resumo" aria-live="polite"></p>
+          <ul class="print__lista" id="print-lista"></ul>
+        </div>
+        <p class="field-error" id="print-erro" role="alert" hidden></p>
+      </div>
+      <div class="modal__pe">
+        <button class="btn btn--ghost btn--sm" type="button" id="print-outro" hidden>Escolher outro print</button>
+        <span class="modal__espaco"></span>
+        <button class="btn btn--secondary btn--sm" type="button" data-fechar-print>Cancelar</button>
+        <button class="btn btn--sm" type="button" id="print-salvar" disabled>Importar</button>
+      </div>
+    </div>
+  </dialog>
+
   <script src="assets/js/ui.js?v=10"></script>
-  <script src="assets/js/extrato.js?v=2"></script>
+  <script src="assets/js/extrato.js?v=3"></script>
 </body>
 </html>
