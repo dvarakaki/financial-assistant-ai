@@ -394,6 +394,7 @@
 .composer__anexo img { width: 44px; height: 44px; object-fit: cover; border-radius: var(--r-md); border: 1px solid var(--border); }
 .composer__anexo-nome { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .composer__anexar { flex-shrink: 0; width: 40px; height: 40px; margin-left: -8px; }
+.composer.is-sobre { border-color: var(--brand); border-style: dashed; }
 .msg__print { display: block; width: 150px; max-width: 100%; max-height: 190px; object-fit: cover; object-position: top; border-radius: var(--r-md); }
 .msg__print + .msg__texto { margin-top: 8px; }
 

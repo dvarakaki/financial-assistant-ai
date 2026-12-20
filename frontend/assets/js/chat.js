@@ -815,6 +815,21 @@
     evento.preventDefault();
     anexar(imagem);
   });
+  // Soltar o print em qualquer lugar da conversa; sem isto o navegador sairia
+  // do chat para abrir a imagem.
+  const temArquivo = (evento) => [...(evento.dataTransfer?.types || [])].includes('Files');
+  document.addEventListener('dragover', (evento) => {
+    if (!temArquivo(evento)) return;
+    evento.preventDefault();
+    composer.classList.add('is-sobre');
+  });
+  document.addEventListener('dragleave', (evento) => { if (!evento.relatedTarget) composer.classList.remove('is-sobre'); });
+  document.addEventListener('drop', (evento) => {
+    if (!temArquivo(evento)) return;
+    evento.preventDefault();
+    composer.classList.remove('is-sobre');
+    anexar(evento.dataTransfer.files[0]);
+  });
 
   inputPergunta.addEventListener('input', () => {
     ajustarAltura();
