@@ -3,7 +3,7 @@
     <style name="Tema" parent="android:Theme.DeviceDefault.DayNight">
         <item name="android:windowActionBar">false</item>
         <item name="android:windowNoTitle">true</item>
-        <item name="android:windowBackground">@color/fundo</item>
+        <item name="android:windowBackground">@color/capa</item>
         <item name="android:colorAccent">@color/marca</item>
     </style>
 </resources>

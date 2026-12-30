@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="marca">#047857</color>
+    <color name="capa">#047857</color>   <!-- splash; a mesma cor de app-capa no app.css -->
     <color name="fundo">#F6F7F9</color>
     <color name="texto">#0B1220</color>
     <color name="texto2">#475467</color>
