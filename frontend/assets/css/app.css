@@ -1,61 +1,412 @@
-/* Só vale dentro do app Android ou do site instalado (app.js marca o <html>). */
+/* =========================================================
+   Aparência do aplicativo
+   Só vale dentro do app Android ou do site instalado: um script no <head>
+   marca o <html> com data-app. O site no navegador não muda.
+   ========================================================= */
 
 .app-abas { display: none; }
 
+html[data-app] {
+  --app-capa: light-dark(#047857, #062A20);   /* a mesma cor da splash do Android */
+  --r-md: 14px;
+  --r-lg: 20px;
+  --r-xl: 28px;
+  --app-topo-h: 60px;
+}
 html[data-app] body { -webkit-tap-highlight-color: transparent; overscroll-behavior-y: none; }
 /* o que o navegador faz e um app não: selecionar o menu num toque longo */
-html[data-app] :is(.app-abas, .sidebar, .page-header) { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+html[data-app] :is(.app-abas, .sidebar, .page-header, button, .chip) { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+
+/* ---- toque: a peça afunda e uma onda sai do dedo (app.js cria a .onda) ---- */
+html[data-app] :is(.btn, .icon-btn, .suggestion, .composer__send, .app-abas__item, .app-avatar, .chip, .aba, .mini__dia) {
+  transition: transform 220ms var(--ease-spring), background-color var(--dur) var(--ease),
+    border-color var(--dur) var(--ease), color var(--dur) var(--ease), box-shadow var(--dur) var(--ease), opacity var(--dur) var(--ease);
+}
+html[data-app] :is(.btn, .suggestion, .composer__send, .aba, .chip):active:not(:disabled) { transform: scale(0.96); transition-duration: 90ms; }
+html[data-app] :is(.icon-btn, .app-avatar, .mini__dia):active:not(:disabled) { transform: scale(0.88); transition-duration: 90ms; }
+.ondas { position: absolute; inset: 0; overflow: hidden; border-radius: inherit; pointer-events: none; }
+.onda {
+  position: absolute;
+  width: var(--d);
+  height: var(--d);
+  left: calc(var(--x) - var(--d) / 2);
+  top: calc(var(--y) - var(--d) / 2);
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0;
+  animation: onda 480ms var(--ease-out);
+}
+@keyframes onda { from { transform: scale(0.1); opacity: 0.2; } to { transform: scale(1); opacity: 0; } }
 
 @media (max-width: 1023px) {
-  html.com-abas { --app-abas-h: calc(62px + env(safe-area-inset-bottom)); }
+  /* ---- troca de tela: as abas ficam, a pílula desliza e o conteúdo entra de lado ---- */
+  /* quem liga é o script do <head>, só no app */
+  html[data-app] .app-abas { view-transition-name: app-abas; }
+  html[data-app] .app-abas__item[aria-current="page"] .app-abas__icone::before { view-transition-name: app-pilula; }
+  ::view-transition-group(app-pilula) { animation-duration: 280ms; animation-timing-function: var(--ease-out); z-index: 1; }
+  ::view-transition-group(app-abas) { animation: none; }
+  ::view-transition-old(root) { animation: tela-sai 110ms var(--ease) both; }
+  ::view-transition-new(root) { animation: tela-entra 260ms var(--ease-out) 50ms both; }
+  html[data-ida="frente"] { --ida: 28px; }
+  html[data-ida="tras"] { --ida: -28px; }
+  @keyframes tela-sai { to { opacity: 0; } }
+  @keyframes tela-entra { from { opacity: 0; transform: translateX(var(--ida, 0)); } }
 
+  /* ---- abas de baixo ---- */
+  html.com-abas { --app-abas-h: calc(64px + env(safe-area-inset-bottom)); }
   html.com-abas .app-abas {
     position: fixed;
     inset: auto 0 0 0;
     z-index: 40;               /* abaixo da gaveta e do véu */
     display: grid;
-    grid-template-columns: repeat(5, 1fr);
+    grid-template-columns: repeat(5, minmax(0, 1fr));
     height: var(--app-abas-h);
-    padding-bottom: env(safe-area-inset-bottom);
+    padding: 0 6px env(safe-area-inset-bottom);
     background: var(--surface);
-    border-top: 1px solid var(--border);
+    box-shadow: 0 -1px 0 var(--border);
   }
   .app-abas__item {
+    position: relative;
     display: flex;
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 3px;
+    gap: 4px;
+    border-radius: var(--r-md);
     color: var(--text-3);
     font-size: 0.6875rem;
     font-weight: 500;
     text-decoration: none;
   }
-  .app-abas__icone {
-    display: grid;
-    place-items: center;
-    width: 52px;
-    height: 28px;
-    border-radius: var(--r-full);
-    transition: background-color var(--dur) var(--ease);
-    --icon: 20px;
-  }
-  .app-abas__item[aria-current="page"] { color: var(--text); }
-  .app-abas__item[aria-current="page"] .app-abas__icone { background: var(--brand-soft); color: var(--brand-text); }
-  .app-abas__item:active .app-abas__icone { background: var(--surface-2); }
+  .app-abas__icone { position: relative; isolation: isolate; display: grid; place-items: center; width: min(56px, 100%); height: 30px; --icon: 21px; }
+  .app-abas__icone::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: var(--r-full); }
+  .app-abas__icone svg { transition: transform 260ms var(--ease-spring); }
+  .app-abas__item:active .app-abas__icone svg { transform: scale(0.82); }
+  .app-abas__item[aria-current="page"] { color: var(--brand-text); font-weight: 600; }
+  .app-abas__item[aria-current="page"] .app-abas__icone::before { background: light-dark(rgba(4, 120, 87, 0.13), rgba(52, 211, 153, 0.16)); }   /* translúcida: desliza por cima dos ícones */
 
-  /* a página termina acima das abas */
   html.com-abas body { padding-bottom: var(--app-abas-h); min-height: 100dvh; box-sizing: border-box; }
   html.com-abas .app { min-height: calc(100dvh - var(--app-abas-h)); }
   html.com-abas .main--chat,
   html.com-abas body[data-page="agenda"] .main { height: calc(100dvh - var(--app-abas-h)); }
+  html.com-abas .sidebar .nav { display: none; }   /* já está nas abas */
+  /* teclado aberto (app.js): as abas saem da frente */
+  html.com-abas.com-teclado { --app-abas-h: 0px; }
+  html.com-abas.com-teclado .app-abas { display: none; }
 
-  /* a navegação principal já está nas abas */
-  html.com-abas .sidebar .nav { display: none; }
+  /* ---- topo ---- */
+  html[data-app] .page-header {
+    min-height: var(--app-topo-h);
+    padding: 8px 12px 8px 20px;
+    gap: 4px;
+    background: var(--bg);
+    backdrop-filter: none;       /* e o botão flutuante se prende à janela, não ao topo */
+    -webkit-backdrop-filter: none;
+    border-bottom: 0;
+    box-shadow: 0 1px 0 transparent;
+    transition: box-shadow var(--dur) var(--ease);
+  }
+  html[data-app].rolou .page-header { box-shadow: 0 1px 0 var(--border); }
+  html[data-app] .page-header__title { font-size: 1.5rem; font-weight: 700; letter-spacing: -0.03em; }
+  html[data-app] body:not([data-page="chat"]) .page-header__menu { display: none !important; }
+  html[data-app] .page-header__menu { margin-left: -12px; }
+  html[data-app] .page-header__voltar { margin: 0 2px 0 -12px; }
+  html[data-app] .page-header__actions { gap: 2px; }
+  html[data-app] .icon-btn { width: 44px; height: 44px; border-radius: 50%; --icon: 21px; }
+  html[data-app] .icon-btn--sm { width: 40px; height: 40px; --icon: 19px; }
+  /* os botões do topo viram só ícone */
+  html[data-app] .page-header__actions > .btn:not(.app-fab) {
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    box-shadow: none;
+    color: var(--text-2);
+    --icon: 21px;
+  }
+  html[data-app] .rotulo-largo { display: none; }
+  .app-avatar {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    text-decoration: none;
+  }
+  .app-avatar .avatar { width: 34px; height: 34px; background: var(--brand); color: var(--brand-ink); }
+  .app-avatar .avatar:empty { background: var(--surface-3); }
 
-  /* com o teclado aberto, as abas saem da frente */
-  html.com-abas body:has(:is(textarea, input:not([type="checkbox"], [type="radio"], [type="file"])):focus) { --app-abas-h: 0px; }
-  html.com-abas body:has(:is(textarea, input:not([type="checkbox"], [type="radio"], [type="file"])):focus) .app-abas { display: none; }
+  /* ---- botão flutuante: a ação principal da tela, no alcance do polegar ---- */
+  html[data-app] .app-fab {
+    position: fixed;
+    right: 16px;
+    bottom: calc(var(--app-abas-h, 0px) + 16px);
+    z-index: 30;
+    width: 60px;
+    height: 60px;
+    padding: 0;
+    border: 0;
+    border-radius: var(--r-lg);
+    background: var(--brand);
+    color: var(--brand-ink);
+    box-shadow: 0 10px 24px -6px light-dark(rgba(4, 120, 87, 0.5), rgba(0, 0, 0, 0.7)), 0 2px 6px rgba(0, 0, 0, 0.14);
+    --icon: 26px;
+    animation: fab-entra 380ms var(--ease-spring) 180ms backwards;
+  }
+  html[data-app] .app-fab > span:not([data-icon], .ondas) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  html[data-app] .app-fab:active:not(:disabled) [data-icon] > svg { transform: rotate(90deg); }
+  html[data-app].com-teclado .app-fab { display: none; }
+  @keyframes fab-entra { from { opacity: 0; transform: scale(0.6) translateY(16px); } }
+
+  /* ---- superfícies: cartões sem borda, só a diferença de tom ---- */
+  html[data-app] .card { border-color: transparent; box-shadow: none; }
+  html[data-app] .page { padding: 8px 16px 32px; }
+  html[data-app]:has(.app-fab) .page:not(.page--agenda) { padding-bottom: 96px; }
+  html[data-app] .btn { --btn-h: 46px; border-radius: var(--r-md); }
+  html[data-app] .btn--sm { --btn-h: 40px; border-radius: 12px; }
+  html[data-app] .btn--xs { --btn-h: 36px; border-radius: 10px; }
+  html[data-app] .btn--lg { --btn-h: 54px; font-weight: 600; }
+  html[data-app] .btn--secondary { border-color: transparent; background: var(--surface-2); box-shadow: none; }
+  html[data-app] .input { height: 50px; box-shadow: none; }
+  html[data-app] .input--area { height: auto; }
+  html[data-app] .segmented,
+  html[data-app] .visoes { border: 0; padding: 4px; background: var(--surface-3); border-radius: var(--r-md); }
+  html[data-app] .segmented::before { top: 4px; bottom: 4px; left: 4px; width: calc((100% - 12px) / 3); border-radius: 10px; }
+  html[data-app] :is(#modos, #lanc-tipo)::before { width: calc((100% - 10px) / 2); }
+  html[data-app] .segmented::before,
+  html[data-app] .visoes button[aria-pressed="true"],
+  html[data-app] .aba[aria-current="true"] { background: light-dark(#fff, #3A4453); }
+  html[data-app] .segmented button { height: 38px; font-size: 0.8125rem; font-weight: 600; }
+  html[data-app] .toaster { top: auto; bottom: calc(var(--app-abas-h, 0px) + 12px); left: 12px; right: 12px; width: auto; }
+  html[data-app] .toast { animation-name: toast-sobe; }
+  @keyframes toast-sobe { from { opacity: 0; transform: translateY(24px) scale(0.97); } }
+
+  /* janelas viram folhas que sobem da borda de baixo */
+  html[data-app] :is(.modal, .janela) {
+    width: 100%;
+    max-width: 100%;
+    margin: auto 0 0;
+    border: 0;
+    border-radius: var(--r-xl) var(--r-xl) 0 0;
+  }
+  html[data-app] :is(.modal, .janela)[open] { animation: folha-sobe 360ms var(--ease-out); }
+  html[data-app] .modal.is-fechando { animation: folha-desce 200ms var(--ease) forwards; }
+  html[data-app] .modal__form { max-height: 92dvh; }
+  html[data-app] .modal__head { padding: 20px 14px 0 20px; }
+  html[data-app] :is(.modal__titulo, .janela__titulo) { font-size: 1.25rem; font-weight: 700; }
+  html[data-app] :is(.modal__pe, .janela__pe) { border-top: 0; }
+  @keyframes folha-sobe { from { transform: translateY(100%); } }
+  @keyframes folha-desce { to { transform: translateY(100%); } }
+
+  /* ================= Conversa ================= */
+  html[data-app] .main--chat .page-header { padding-left: 20px; }
+  html[data-app] .thread { scrollbar-gutter: auto; }
+  html[data-app] .thread__inner { padding: 8px 16px 16px; }
+  html[data-app] .empty { margin: auto 0 0; padding: 0; align-items: stretch; text-align: left; }
+  html[data-app] .empty__logo { --icon: 48px; align-self: flex-start; margin-bottom: 18px; }
+  html[data-app] .empty__title { font-size: 1.875rem; font-weight: 700; letter-spacing: -0.035em; line-height: 1.15; text-wrap: balance; }
+  html[data-app] .empty__text { margin-top: 8px; }
+  html[data-app] .suggestions { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 24px; }
+  html[data-app] .suggestion { position: relative; flex-direction: column; gap: 14px; padding: 16px; border: 0; box-shadow: none; }
+  html[data-app] .suggestion:hover .suggestion__icon { background: var(--brand-soft); color: var(--brand-text); }
+  html[data-app] .suggestion:hover { transform: none; }
+  html[data-app] .suggestion:active { transform: scale(0.96); }
+  html[data-app] .suggestion__icon { width: 40px; height: 40px; border-radius: 12px; --icon: 20px; }
+  html[data-app] .msg__bubble { border-radius: 22px 22px 6px 22px; }
+  html[data-app] .composer-wrap { padding: 6px 12px 10px; }
+  html[data-app] .composer { padding: 6px 6px 6px 14px; border-color: transparent; border-radius: 28px; box-shadow: var(--shadow-sm); }
+  html[data-app] .composer:focus-within { border-color: var(--brand); box-shadow: var(--shadow-sm); }
+  html[data-app] .composer__send { width: 44px; height: 44px; border-radius: 50%; }
+  html[data-app] .composer__input { min-height: 44px; padding: 11px 0; }
+  html[data-app] .composer__foot { margin-top: 6px; font-size: 0.6875rem; }
+  html[data-app].com-teclado .composer__foot { display: none; }
+
+  /* ================= Painel ================= */
+  /* o saldo abre a tela, como em app de banco */
+  html[data-app] .periodo {
+    position: relative;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 14px;
+    padding: 10px 10px 22px;
+    background: radial-gradient(120% 140% at 100% 0%, light-dark(#10A37A, #14634C) 0%, transparent 55%), light-dark(#04634A, #0A3A2C);
+    color: #fff;
+    border-radius: var(--r-xl);
+  }
+  html[data-app] .periodo__mes { display: grid; grid-template-columns: 44px 1fr 44px; }
+  html[data-app] .periodo__textos { align-items: center; text-align: center; }
+  html[data-app] .periodo__valor { font-size: var(--fs-md); }
+  html[data-app] .periodo :is(.periodo__rotulo, .icon-btn) { color: rgba(255, 255, 255, 0.82); }
+  html[data-app] .periodo__rotulo { font-size: var(--fs-xs); font-weight: 500; letter-spacing: 0; text-transform: none; }
+  html[data-app] .periodo .icon-btn:active { background: rgba(255, 255, 255, 0.16); }
+  html[data-app] .periodo__hoje { grid-column: 1 / -1; justify-self: center; margin: 8px 0 0; color: #fff; background: rgba(255, 255, 255, 0.16); }
+  html[data-app] .periodo__historico { flex-direction: column; align-items: center; gap: 2px; width: auto; padding: 0; }
+  html[data-app] .periodo__saldo { font-size: 2.25rem; font-weight: 700; letter-spacing: -0.04em; line-height: 1.15; color: #fff; }
+  html[data-app] .is-esqueleto .periodo .esq { background: rgba(255, 255, 255, 0.2); animation: esq-pulso 900ms ease-in-out infinite alternate; }
+  @keyframes esq-pulso { to { opacity: 0.45; } }
+  html[data-app] .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  html[data-app] .kpi { padding: 16px; gap: 6px; }
+  html[data-app] .kpi::before { display: none; }
+  html[data-app] .kpi__topo { gap: 8px; margin-bottom: 4px; }
+  html[data-app] .kpi__icone { width: 32px; height: 32px; border-radius: 50%; }
+  html[data-app] .kpi__rotulo { font-size: 0.8125rem; }
+  html[data-app] .kpi__valor { font-size: clamp(1rem, 5.1vw, 1.3125rem); font-weight: 700; white-space: nowrap; }
+  html[data-app] .kpi__nota { margin-top: 0; }
+  html[data-app] .bloco { padding: 18px 16px 14px; }
+  html[data-app] .secao__topo { padding-top: 14px; }
+  html[data-app] .secao__titulo { font-size: 1.25rem; font-weight: 700; }
+  html[data-app] :is(.gasto__icone, .recente__icone) { width: 40px; height: 40px; border-radius: 50%; }
+  html[data-app] .recente { grid-template-columns: 40px minmax(0, 1fr) auto; padding: 12px 0; }
+  html[data-app] :is(.recente__nome, .recente__valor) { font-size: 0.9375rem; }
+
+  /* ================= Extrato ================= */
+  html[data-app] .filtros { padding: 0; gap: 0; background: transparent; }
+  html[data-app] .filtros .filtros__grade { display: flex; flex-wrap: wrap; gap: 10px 8px; }
+  html[data-app] .filtros .field { flex: 1 1 0; }
+  html[data-app] .filtros .field:is(.filtros__busca, .filtros__tipo) { flex-basis: 100%; }
+  html[data-app] .filtros .filtros__busca { order: -1; }
+  html[data-app] .filtros .filtros__tipo { order: 1; }
+  html[data-app] .filtros .filtros__data { flex-basis: 40%; }
+  html[data-app] .filtros .field:not(.filtros__data) > .label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  html[data-app] .filtros .input { height: 44px; border-color: transparent; border-radius: var(--r-full); padding-left: 18px; font-weight: 500; }
+  html[data-app] .filtros .filtros__busca .input { height: 50px; padding-left: 48px; font-size: var(--fs-md); font-weight: 400; }
+  html[data-app] .filtros .input-group__lead { left: 18px; --icon: 19px; }
+  html[data-app] .filtros .segmented { height: auto; padding: 4px; border-radius: var(--r-md); }
+  html[data-app] .filtros .segmented::before { top: 4px; bottom: 4px; left: 4px; width: calc((100% - 12px) / 3); border-radius: 10px; }
+  html[data-app] .filtros .segmented button { height: 38px; }
+  html[data-app] .filtros__rodape { margin-top: 8px; }
+  html[data-app] .extrato__totais.kpis { gap: 10px; }
+  html[data-app] .extrato__totais .kpi { padding: 14px 16px; }
+  html[data-app] .extrato__totais .kpi--saldo { order: -1; grid-column: 1 / -1; }
+  html[data-app] .extrato__totais .kpi--saldo .kpi__valor { font-size: 1.75rem; }
+  html[data-app] .extrato__totais .kpi--metas { display: none; }   /* a contagem está no fim da lista */
+  html[data-app] .lista { padding: 0; background: transparent; }
+  html[data-app] .lista > .bloco__topo { display: none; }
+  html[data-app] .dia + .dia { margin-top: 14px; }
+  html[data-app] .dia__topo { top: var(--app-topo-h); margin: 0 -16px; padding: 8px 20px; border: 0; background: var(--bg); }
+  html[data-app] .dia__titulo { font-size: 0.8125rem; color: var(--text-2); }
+  html[data-app] .movs { padding: 4px 16px; border-radius: var(--r-lg); background: var(--surface); }
+  html[data-app] .mov.recente { position: relative; grid-template-columns: 40px minmax(0, 1fr) auto; gap: 12px; padding: 12px 0; }
+  html[data-app] .mov .recente__dia { display: none; }
+  /* a linha inteira abre o lançamento: o botão cobre a linha, sem o lápis */
+  html[data-app] .mov .mov__corrigir { position: absolute; inset: 0 -16px; width: auto; height: auto; border-radius: 12px; opacity: 1; background: transparent; transform: none; }
+  html[data-app] .mov__corrigir > svg, html[data-app] .mov__corrigir > [data-icon] { display: none; }
+  html[data-app] .lista__rodape { flex-direction: column; margin-top: 18px; }
+
+  /* ================= Quadro ================= */
+  html[data-app] .page--quadro { padding-top: 0; }
+  html[data-app] .lousa { flex-direction: column; align-items: stretch; gap: 16px; padding: 10px 14px 16px; border: 0; box-shadow: none; }
+  html[data-app] .lousa__dia { justify-content: space-between; }
+  html[data-app] .lousa__data { display: flex; flex-direction: column; align-items: center; gap: 0; }
+  html[data-app] .lousa__rotulo { display: none; }
+  html[data-app] .lousa__valor { font-family: inherit; font-size: 1.75rem; font-weight: 700; letter-spacing: -0.03em; }
+  html[data-app] .lousa__semana::first-letter { text-transform: uppercase; }
+  html[data-app] .lousa__lado { padding: 0; flex-wrap: nowrap; }
+  html[data-app] .andamento { max-width: none; }
+  html[data-app] .andamento__barra { height: 8px; }
+  html[data-app] .ponto__chip { border-color: transparent; background: var(--surface-2); box-shadow: none; }
+  html[data-app] .agenda__titulo { font-size: 0.8125rem; font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--text-2); }
+  html[data-app] .agenda__lista { margin-inline: -16px; padding-inline: 16px; max-width: calc(100% + 32px); }
+  html[data-app] .compromisso { border-color: transparent; }
+  html[data-app] .abas { top: var(--app-topo-h); gap: 2px; margin: 0; padding: 4px; border-radius: var(--r-md); background: var(--surface-3); backdrop-filter: none; }
+  html[data-app] .aba { min-height: 48px; border: 0; border-radius: 10px; background: transparent; }
+  html[data-app] .aba::after { display: none; }
+  html[data-app] .aba[aria-current="true"] { box-shadow: var(--shadow-xs); }
+  html[data-app] .coluna { padding: 0; border: 0; background: transparent; }
+  html[data-app] .cartao { border-color: transparent; box-shadow: none; border-radius: 16px; padding-block: 14px; }
+  html[data-app] .coluna__add { border: 1.5px dashed var(--border-strong); justify-content: center; }
+
+  /* ================= Agenda ================= */
+  html[data-app] .page--agenda { padding: 0; }
+  html[data-app] body[data-page="agenda"] .agenda { gap: 0; grid-template-rows: auto minmax(0, 1fr); }
+  html[data-app] .agenda__lado { display: block; overflow: visible; }
+  html[data-app] .agenda__lado .proximos, html[data-app] .mini__topo { display: none; }
+  /* do mês em miniatura fica só a semana do dia escolhido (app.js marca) */
+  html[data-app] .mini { padding: 0 10px 8px; border: 0; background: transparent; }
+  html[data-app] .mini__grade { row-gap: 0; }
+  html[data-app] .mini__sem { padding: 0 0 4px; font-size: var(--fs-xs); font-weight: 500; }
+  html[data-app] .mini__dia:not(.na-semana) { display: none; }
+  html[data-app] .mini__dia { position: relative; width: 44px; height: 44px; border-radius: 16px; background: transparent; font-size: var(--fs-md); font-weight: 600; color: var(--text); }
+  html[data-app] .mini__dia.is-hoje { color: var(--brand-text); }
+  html[data-app] .mini__dia.is-hoje::after { content: ""; position: absolute; bottom: 5px; width: 4px; height: 4px; border-radius: 50%; background: currentColor; }
+  html[data-app] .mini__dia.is-foco { background: var(--brand); color: var(--brand-ink); box-shadow: none; animation: dia-pop 280ms var(--ease-out); }
+  @keyframes dia-pop { from { transform: scale(0.8); } }
+  html[data-app] .agenda:has([data-visao="mes"][aria-pressed="true"]) .agenda__lado { display: none; }
+  html[data-app] .cal { border: 0; border-radius: var(--r-xl) var(--r-xl) 0 0; }
+  html[data-app] .cal__barra { padding: 14px 14px 12px; gap: 6px; border-bottom: 0; }
+  html[data-app] .cal__titulo { order: -1; padding: 4px; font-size: 1rem; font-weight: 700; }
+  html[data-app] .cal__setas { gap: 0; }
+  html[data-app] .visoes button { height: 38px; border-radius: 10px; font-size: 0.8125rem; font-weight: 600; }
+  html[data-app] .grade[style*="--dias: 1"] .grade__cab, html[data-app] .grade[style*="--dias:1"] .grade__cab { display: none; }
+  html[data-app] .ev { border-radius: 10px; }
+
+  /* ================= Configurações ================= */
+  html[data-app] .conta__perfil { flex-wrap: nowrap; }
+  html[data-app] .conta__sair { width: auto; padding: 0 14px; }
+  html[data-app] .conta__rotulo { font-size: 0.8125rem; letter-spacing: 0; text-transform: none; }
+  html[data-app] .conta__pe-form { background: transparent; border-top: 0; padding-top: 0; }
+  html[data-app] .conta__opcao:has(> .conta__icone) { flex-direction: row; align-items: center; gap: 12px; }
+  html[data-app] .conta__opcao > .btn { width: auto; }
+  html[data-app] .conta__icone { border-radius: 50%; }
+
+  /* ================= Entrar e criar conta ================= */
+  html[data-app] .login-page { background: var(--app-capa); }
+  html[data-app] .login { min-height: 100dvh; grid-template-rows: auto 1fr; align-content: start; }
+  html[data-app] .login__aside { display: flex; gap: 20px; padding: 36px 24px 28px; background: transparent; }
+  html[data-app] .login__aside::before, html[data-app] .login__aside::after, html[data-app] .login__aside :is(.login__eyebrow, .login__features), html[data-app] .login__legal { display: none; }
+  html[data-app] .login__aside .login__logo { --brand: #fff; --brand-ink: #047857; --icon: 40px; }
+  html[data-app] .login__wordmark b { color: #A7F3D0; }
+  html[data-app] .login__headline { font-size: 1.5rem; text-wrap: balance; }
+  html[data-app] .login__brand--mobile { display: none; }
+  html[data-app] .login__panel { padding: 0 12px 20px; }
+  html[data-app] .login__card { max-width: 480px; padding: 24px 20px; border-radius: var(--r-xl); background: var(--surface); animation: ficha-sobe 460ms var(--ease-out) both; }
+  @keyframes ficha-sobe { from { opacity: 0; transform: translateY(48px); } }
+  html[data-app] .login__modos { margin-bottom: 24px; }
+  /* o lugar do seletor já fica guardado: o formulário não pula quando ele aparece */
+  html[data-app] .login__modos[hidden] { display: grid !important; visibility: hidden; }
+  html[data-app] .login__modos button { height: 42px; }
+  html[data-app] .login__header { margin-bottom: 22px; }
+  html[data-app] .login__title { font-size: 1.625rem; font-weight: 700; }
+  html[data-app] .login__form .input { height: 54px; }
+  html[data-app] .login__form .input:not(:focus, [aria-invalid="true"]) { background: var(--surface-2); border-color: transparent; }
+  html[data-app] .login__form .is-ok .input:not(:focus) { border-color: color-mix(in srgb, var(--ok) 45%, transparent); }
+  html[data-app] .login__troca { display: none; }   /* as duas opções já estão no topo da ficha */
+}
+@media (max-width: 1023px) and (max-height: 620px) {
+  html[data-app] .login__pitch { display: none; }   /* teclado aberto: sobra só a marca */
+}
+
+/* servidor acordando (app.js): um aviso discreto em cima do esqueleto */
+.app-acordando {
+  position: fixed;
+  left: 16px;
+  bottom: calc(var(--app-abas-h, 0px) + 20px);
+  z-index: 35;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: max-content;
+  max-width: calc(100vw - 108px);   /* não cobre o botão flutuante */
+  padding: 12px 18px;
+  border-radius: 20px;
+  background: var(--text);
+  color: var(--bg);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  line-height: 1.35;
+  animation: acordando 320ms var(--ease-out);
+}
+.app-acordando::before { content: ""; flex: none; width: 14px; height: 14px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: spin 800ms linear infinite; }
+@keyframes acordando { from { opacity: 0; transform: translateY(16px); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .onda { display: none; }
+  html[data-ida] { --ida: 0px; }
+  ::view-transition-group(app-pilula) { animation-duration: 1ms; }
+  html[data-app] :is(.app-fab, .login__card, .toast, .modal[open], .janela[open], .mini__dia.is-foco), .app-acordando { animation-name: fade-only; }
 }
 
 /* chave liga/desliga (Configurações > Aplicativo) */
