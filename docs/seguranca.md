@@ -20,6 +20,7 @@ A cada subida, `app/infra/schema.py` cria o que falta, migra o que for antigo e 
 
 - **Senhas**: Argon2id, mínimo de 8 caracteres, sem as mais comuns. Trocar a senha encerra a sessão nos outros aparelhos.
 - **Sessão**: cookie `HttpOnly`, `SameSite=Lax` e `Secure` no HTTPS, válido por 7 dias (30 no app Android). O banco guarda só o hash do token.
+- **Cache no aparelho**: o service worker guarda CSS, JS e o HTML das telas, que não tem dado da conta. Respostas da API nunca são guardadas, e a tela de login apaga as telas.
 - **Origem**: requisições que mudam dados precisam vir do próprio site.
 - **Tentativas**: login e cadastro têm limite por IP e por e-mail. O contador fica em memória e zera quando o serviço reinicia.
 - **Cadastro**: aberto por padrão. `CADASTRO_ABERTO=false` fecha; `CADASTRO_CONVITE=<código>` exige um código.
