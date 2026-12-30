@@ -11,7 +11,10 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.content.res.ColorStateList;
+import android.animation.ValueAnimator;
 import android.graphics.Color;
+import android.graphics.Typeface;
+import android.graphics.drawable.Animatable;
 import android.hardware.biometrics.BiometricManager;
 import android.hardware.biometrics.BiometricPrompt;
 import android.net.Uri;
@@ -23,11 +26,14 @@ import android.os.SystemClock;
 import android.provider.MediaStore;
 import android.util.Base64;
 import android.view.Gravity;
+import android.view.HapticFeedbackConstants;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
+import android.view.animation.AccelerateInterpolator;
+import android.view.animation.DecelerateInterpolator;
 import android.webkit.CookieManager;
 import android.webkit.JavascriptInterface;
 import android.webkit.RenderProcessGoneDetail;
@@ -95,8 +101,20 @@ public class MainActivity extends Activity {
     private long saiuEm;
     private String ultimaUrl;
 
-    private final Runnable avisoDeDemora = () -> esperaTexto.setText(
-            "Acordando o servidor… na primeira vez do dia pode levar até um minuto.");
+    /** A splash fica pelo menos o tempo da marca se desenhar. */
+    private static final long ABERTURA = 1150;
+    private long abriuEm;
+    private boolean abrindo;
+    private boolean barraEscura;
+    private int barraCor;
+
+    private final Runnable avisoDeDemora = () -> {
+        giro.animate().alpha(1).setDuration(200);
+        esperaTexto.setText("Acordando o servidor… na primeira vez do dia pode levar até um minuto.");
+        esperaTexto.animate().alpha(1).setDuration(200);
+    };
+    private final Runnable mostrarGiro = () -> giro.animate().alpha(1).setDuration(300);
+    private final Runnable sairDaAbertura = this::sairDaAbertura;
 
     @Override
     protected void onCreate(Bundle estado) {
@@ -181,15 +199,30 @@ public class MainActivity extends Activity {
         raiz.addView(web, cheio());
 
         espera = coluna();
-        esperaTexto = texto("", 15, R.color.texto2);
+        espera.setBackgroundColor(getColor(R.color.capa));
+        ImageView marca = new ImageView(this);
+        marca.setImageResource(R.drawable.anim_abertura);
+        TextView nome = texto("AssessorIA", 28, android.R.color.white);
+        nome.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        nome.setPadding(0, 0, 0, dp(28));
+        esperaTexto = texto("", 15, android.R.color.white);
+        esperaTexto.setMinLines(3);   // o aviso não empurra a marca
         giro = new ProgressBar(this);
-        giro.setIndeterminateTintList(ColorStateList.valueOf(getColor(R.color.marca)));
+        giro.setIndeterminateTintList(ColorStateList.valueOf(Color.WHITE));
         tentar = botao("Tentar de novo", v -> carregar(ultimaUrl));
-        espera.addView(marca());
-        espera.addView(texto("AssessorIA", 22, R.color.texto));
-        espera.addView(giro);
+        tentar.setTextColor(getColor(R.color.marca));
+        tentar.setBackgroundResource(R.drawable.botao_claro);
+        tentar.setPadding(dp(28), dp(14), dp(28), dp(14));
+        espera.addView(marca);
+        espera.addView(nome);
+        espera.addView(giro, new LinearLayout.LayoutParams(dp(28), dp(28)));
         espera.addView(esperaTexto);
         espera.addView(tentar);
+        ((Animatable) marca.getDrawable()).start();
+        nome.setAlpha(0);
+        nome.setTranslationY(dp(14));
+        nome.animate().alpha(1).translationY(0).setStartDelay(520).setDuration(420)
+                .setInterpolator(new DecelerateInterpolator(2f));
         raiz.addView(espera, cheio());
 
         trava = coluna();
@@ -216,7 +249,9 @@ public class MainActivity extends Activity {
                 & android.content.res.Configuration.UI_MODE_NIGHT_MASK)
                 == android.content.res.Configuration.UI_MODE_NIGHT_YES;
         SharedPreferences prefs = Lembretes.preferencias(this);
-        pintarBarras(prefs.getBoolean("escuro", escuro), prefs.getInt("cor", getColor(R.color.fundo)));
+        barraEscura = prefs.getBoolean("escuro", escuro);
+        barraCor = prefs.getInt("cor", getColor(R.color.fundo));
+        pintarBarras(true, getColor(R.color.capa));
     }
 
     private static FrameLayout.LayoutParams cheio() {
@@ -263,22 +298,61 @@ public class MainActivity extends Activity {
         return botao;
     }
 
-    private void mostrarEspera() {
-        espera.setVisibility(View.VISIBLE);
-        giro.setVisibility(View.VISIBLE);
-        tentar.setVisibility(View.GONE);
-        esperaTexto.setText("Abrindo…");
+    private void cobrir() {
+        abrindo = true;
+        espera.animate().cancel();
         espera.removeCallbacks(avisoDeDemora);
+        espera.removeCallbacks(mostrarGiro);
+        espera.removeCallbacks(sairDaAbertura);
+        espera.setAlpha(1);
+        espera.setScaleX(1);
+        espera.setScaleY(1);
+        espera.setVisibility(View.VISIBLE);
+        pintarBarras(true, getColor(R.color.capa));
+    }
+
+    private void mostrarEspera() {
+        cobrir();
+        abriuEm = SystemClock.elapsedRealtime();
+        giro.setVisibility(View.VISIBLE);
+        giro.setAlpha(0);
+        tentar.setVisibility(View.GONE);
+        esperaTexto.setText("");
+        espera.postDelayed(mostrarGiro, 1500);
         espera.postDelayed(avisoDeDemora, 4000);
     }
 
     private void mostrarFalha(String mensagem) {
         falhou = true;
-        espera.removeCallbacks(avisoDeDemora);
-        espera.setVisibility(View.VISIBLE);
+        cobrir();
+        esperaTexto.setAlpha(1);
         giro.setVisibility(View.GONE);
         tentar.setVisibility(View.VISIBLE);
         esperaTexto.setText(mensagem);
+    }
+
+    /** A página já desenhou: a capa cresce um pouco e some, revelando a tela. */
+    private void sairDaAbertura() {
+        if (falhou || !abrindo) return;
+        long falta = ABERTURA - (SystemClock.elapsedRealtime() - abriuEm);
+        espera.removeCallbacks(sairDaAbertura);
+        if (falta > 0) {
+            espera.postDelayed(sairDaAbertura, falta);
+            return;
+        }
+        abrindo = false;
+        espera.removeCallbacks(avisoDeDemora);
+        espera.removeCallbacks(mostrarGiro);
+        // as barras do sistema mudam de cor junto com a capa, sem piscar
+        ValueAnimator cores = ValueAnimator.ofArgb(getColor(R.color.capa), barraCor);
+        cores.setDuration(300);
+        cores.addUpdateListener(a -> {
+            if (!abrindo) pintarBarras(a.getAnimatedFraction() < 0.5f || barraEscura, (int) a.getAnimatedValue());
+        });
+        cores.start();
+        espera.animate().alpha(0).scaleX(1.12f).scaleY(1.12f).setDuration(300)
+                .setInterpolator(new AccelerateInterpolator())
+                .withEndAction(() -> { if (!abrindo) espera.setVisibility(View.GONE); });
     }
 
     private void carregar(String url) {
@@ -339,9 +413,7 @@ public class MainActivity extends Activity {
 
         @Override
         public void onPageCommitVisible(WebView view, String url) {
-            if (falhou) return;
-            espera.removeCallbacks(avisoDeDemora);
-            espera.setVisibility(View.GONE);
+            sairDaAbertura();
         }
 
         @Override
@@ -615,8 +687,16 @@ public class MainActivity extends Activity {
             runOnUiThread(() -> {
                 Lembretes.preferencias(MainActivity.this).edit()
                         .putBoolean("escuro", escuro).putInt("cor", cor).apply();
-                pintarBarras(escuro, cor);
+                barraEscura = escuro;
+                barraCor = cor;
+                if (!abrindo) pintarBarras(escuro, cor);
             });
+        }
+
+        /** Vibração curta de confirmação (respeita o ajuste de toque do celular). */
+        @JavascriptInterface
+        public void toque() {
+            runOnUiThread(() -> web.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY));
         }
     }
 }
