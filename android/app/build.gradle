@@ -1,0 +1,54 @@
+plugins {
+    id 'com.android.application'
+}
+
+def lerPropriedades = { String nome ->
+    def p = new Properties()
+    def f = rootProject.file(nome)
+    if (f.exists()) f.withReader('UTF-8') { p.load(it) }
+    p
+}
+def local = lerPropriedades('local.properties')
+def assinatura = lerPropriedades('keystore.properties')
+
+// O endereço do servidor não vai para o repositório (ver android/README.md).
+def servidor = (findProperty('assessoria.url') ?: local.getProperty('assessoria.url') ?: '').replaceAll('/+$', '')
+if (!servidor) throw new GradleException('Defina assessoria.url em android/local.properties')
+
+android {
+    namespace 'br.com.assessoria.app'
+    compileSdk 36
+
+    defaultConfig {
+        applicationId 'br.com.assessoria.app'
+        minSdk 29
+        targetSdk 36
+        versionCode 1
+        versionName '1.0'
+        buildConfigField 'String', 'SERVIDOR', "\"${servidor}\""
+    }
+    buildFeatures { buildConfig = true }
+
+    signingConfigs {
+        release {
+            if (assinatura.getProperty('arquivo')) {
+                storeFile rootProject.file(assinatura.getProperty('arquivo'))
+                storePassword assinatura.getProperty('senha')
+                keyAlias assinatura.getProperty('apelido')
+                keyPassword assinatura.getProperty('senha')
+            }
+        }
+    }
+    buildTypes {
+        release {
+            signingConfig signingConfigs.release
+            minifyEnabled false
+        }
+        // só para testar contra o servidor local (adb reverse): aceita http em localhost
+        debug { applicationIdSuffix '.teste' }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
