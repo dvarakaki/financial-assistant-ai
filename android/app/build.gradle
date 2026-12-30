@@ -47,10 +47,21 @@ android {
     buildTypes {
         release {
             signingConfig signingConfigs.release
-            minifyEnabled false
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt')
         }
         // só para testar contra o servidor local (adb reverse): aceita http em localhost
-        debug { applicationIdSuffix '.teste' }
+        // -Pr8 passa pela mesma otimização do release
+        debug {
+            applicationIdSuffix '.teste'
+            if (project.hasProperty('r8')) {
+                debuggable false
+                minifyEnabled true
+                shrinkResources true
+                proguardFiles getDefaultProguardFile('proguard-android-optimize.txt')
+            }
+        }
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
