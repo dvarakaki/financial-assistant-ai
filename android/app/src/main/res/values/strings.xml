@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="nome">AssessorIA</string>
+    <string name="enviar_ao_assessor">Enviar ao AssessorIA</string>
+    <string name="atalho_conversa">Nova conversa</string>
+    <string name="atalho_agenda">Agenda</string>
+    <string name="atalho_quadro">Quadro do dia</string>
+    <string name="atalho_extrato">Extrato</string>
+</resources>
