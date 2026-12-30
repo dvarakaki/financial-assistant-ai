@@ -10,6 +10,7 @@ from fastapi.responses import JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from starlette.concurrency import run_in_threadpool
 
+from app import acordado
 from app.routes.chat import router as chat_router
 from app.config import validar_config
 from app.routes.sessions import router as sessions_router
@@ -65,7 +66,10 @@ def _preparar_banco() -> None:
 @asynccontextmanager
 async def _ciclo(_app: FastAPI):
     threading.Thread(target=_preparar_banco, name="preparar-banco", daemon=True).start()
+    cutucoes = acordado.iniciar()
     yield
+    if cutucoes:
+        cutucoes.set()
 
 
 app = FastAPI(
