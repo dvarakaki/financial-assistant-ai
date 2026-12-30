@@ -1,0 +1,24 @@
+{
+  "id": "/",
+  "name": "AssessorIA",
+  "short_name": "AssessorIA",
+  "description": "Suas finanças e sua agenda, com um assessor que conhece você.",
+  "lang": "pt-BR",
+  "start_url": "/index.html",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#F6F7F9",
+  "theme_color": "#047857",
+  "icons": [
+    { "src": "/assets/icones/app-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/assets/icones/app-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/assets/icones/app-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Nova conversa", "url": "/index.html#nova" },
+    { "name": "Agenda", "url": "/agenda.html" },
+    { "name": "Quadro do dia", "url": "/quadro.html" },
+    { "name": "Extrato", "url": "/extrato.html" }
+  ]
+}
