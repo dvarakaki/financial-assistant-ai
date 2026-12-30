@@ -90,6 +90,8 @@ app.include_router(auth_router)
 _ROTAS_PUBLICAS = (
     "/health", "/webhook/whatsapp", "/sobre.html", "/privacidade.html",
     "/login.html", "/assets/", "/favicon.ico", *ROTAS_ABERTAS,
+    # o que o navegador busca para instalar o site como app (PWA)
+    "/manifest.webmanifest", "/sw.js", "/offline.html",
 )
 
 
@@ -159,7 +161,7 @@ async def exigir_login(request: Request, call_next):
     # Tela (HTML, CSS, JS): o navegador confere a versão a cada carga (um 304
     # barato, pelo ETag). Sem isso, depois de um deploy ele podia juntar um
     # chat.js novo com um chat.css velho do cache.
-    if caminho == "/" or caminho.startswith("/assets/") or caminho.endswith(".html"):
+    if caminho == "/" or caminho.startswith("/assets/") or caminho.endswith((".html", ".js", ".webmanifest")):
         resposta.headers.setdefault("Cache-Control", "no-cache")
     elif usuario:
         # Resposta com dados de uma conta não fica em cache compartilhado.
