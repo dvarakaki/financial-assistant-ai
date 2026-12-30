@@ -1,10 +1,12 @@
+import hashlib
+import json
 import logging
 import threading
 from contextlib import asynccontextmanager
 from urllib.parse import quote
 
 from fastapi import FastAPI, Request
-from fastapi.responses import JSONResponse, RedirectResponse
+from fastapi.responses import JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from starlette.concurrency import run_in_threadpool
 
@@ -179,6 +181,25 @@ def health() -> dict:
         "banco": schema.estado,
         "problemas_de_configuracao": problemas
     }
+
+
+@app.get("/sw.js", include_in_schema=False)
+def service_worker() -> Response:
+    """O service worker com a versão e a lista dos arquivos da tela. Mudou
+    qualquer arquivo, muda este texto, e o navegador monta um cache novo."""
+    versao = hashlib.sha256()
+    arquivos = []
+    for arquivo in sorted(FRONTEND_DIR.rglob("*")):
+        if not arquivo.is_file():
+            continue
+        info = arquivo.stat()
+        caminho = arquivo.relative_to(FRONTEND_DIR).as_posix()
+        versao.update(f"{caminho}:{info.st_size}:{info.st_mtime_ns};".encode())
+        if caminho.startswith("assets/") and arquivo.suffix in (".css", ".js", ".svg"):
+            arquivos.append(f"/{caminho}")
+    texto = (FRONTEND_DIR / "sw.js").read_text(encoding="utf-8")
+    texto = texto.replace("__VERSAO__", versao.hexdigest()[:12]).replace("/*__ARQUIVOS__*/", json.dumps(arquivos)[1:-1])
+    return Response(texto, media_type="text/javascript")
 
 
 if (FRONTEND_DIR / "index.html").exists():
