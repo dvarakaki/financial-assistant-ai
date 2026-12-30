@@ -139,6 +139,7 @@
   // escreveu enquanto a conversa carregava não vê a própria mensagem pular.
   function mostrarMensagens(mensagens) {
     if (!mensagens.length) return;
+    marcarComMensagens();
     const fragmento = document.createDocumentFragment();
     for (const msg of mensagens) fragmento.appendChild(mensagemDoHistorico(msg));
     listaAnimada?.disable();
@@ -147,6 +148,26 @@
     vazio.hidden = true;
     thread.scrollTop = thread.scrollHeight;
     animar(lista, 'entrar');
+  }
+
+  // Lembra qual conversa já tem mensagens: ao reabrir a tela, dá para mostrar
+  // o esqueleto dela (ou as sugestões) sem esperar o servidor.
+  const CHAVE_COM_MENSAGENS = 'assistente_com_mensagens';
+  function marcarComMensagens() {
+    try { localStorage.setItem(CHAVE_COM_MENSAGENS, sessionId); } catch { /* sem localStorage */ }
+  }
+  function temMensagens(id) {
+    try { return localStorage.getItem(CHAVE_COM_MENSAGENS) === id; } catch { return false; }
+  }
+
+  function esqueletoDaConversa(mostrar) {
+    thread.querySelector('.esq-conversa')?.remove();
+    if (!mostrar) return;
+    const esqueleto = document.createElement('div');
+    esqueleto.className = 'esq-conversa';
+    esqueleto.setAttribute('aria-hidden', 'true');
+    esqueleto.innerHTML = '<span class="esq-bloco"></span>'.repeat(4);
+    lista.before(esqueleto);
   }
 
   // Clique numa conversa do menu lateral.
@@ -191,8 +212,10 @@
   // conversa (e lembrando dela).
   async function restaurarConversa() {
     const id = sessionId;
-    vazio.hidden = true;
+    vazio.hidden = temMensagens(id);
+    esqueletoDaConversa(vazio.hidden);
     const mensagens = await buscarMensagens(id);
+    esqueletoDaConversa(false);
     if (id !== sessionId) return;   // a pessoa já trocou de conversa
     if (mensagens?.length) mostrarMensagens(mensagens);
     else if (!lista.children.length) vazio.hidden = false;
@@ -945,6 +968,7 @@
 
     const imagem = anexo;
     adicionar(mensagemUsuario(pergunta, undefined, imagem));
+    marcarComMensagens();
     inputPergunta.value = '';
     tirarAnexo();
     ajustarAltura();
@@ -967,7 +991,9 @@
     iniciarNovaSessao();
   } else if (conversaPedida && conversaPedida !== sessionId) {
     vazio.hidden = true;
+    esqueletoDaConversa(true);
     abrirConversa(conversaPedida).then(() => {
+      esqueletoDaConversa(false);
       // não abriu (erro de rede): fica a conversa em andamento
       if (sessionId !== conversaPedida) restaurarConversa();
     });
