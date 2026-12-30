@@ -351,7 +351,7 @@
 
   // O que este navegador guardou da conta que está saindo: a próxima pessoa
   // a entrar aqui começa do zero.
-  const CHAVES_DA_CONTA = ['assistente_session_id'];
+  const CHAVES_DA_CONTA = ['assistente_session_id', 'assistente_com_mensagens'];
 
   async function sair() {
     try {
@@ -966,8 +966,17 @@
   preencherUsuario();
   carregarHistorico();
 
+  // O esqueleto (base.css) sai na primeira resposta do servidor, ou no erro.
+  function tirarEsqueleto(raiz) {
+    if (!raiz?.classList.contains('is-esqueleto')) return;
+    raiz.classList.remove('is-esqueleto');
+    raiz.classList.add('saiu-do-esqueleto');
+    setTimeout(() => raiz.classList.remove('saiu-do-esqueleto'), 400);
+  }
+
   window.UI = {
     API_BASE,
+    tirarEsqueleto,
     api,
     icon,
     logo,
