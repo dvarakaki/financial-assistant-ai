@@ -5,6 +5,8 @@ As telas rodam numa WebView; o app acrescenta o que um site não faz.
 
 | No app | Como funciona |
 |---|---|
+| Abertura | A marca se desenha na tela verde e some quando a tela está pronta |
+| Telas na hora | O esqueleto da tela aparece antes da resposta do servidor (`frontend/sw.js`) |
 | Abas | Conversa, Quadro, Agenda, Painel e Extrato na parte de baixo |
 | Compartilhar | Um print do banco (ou um texto) enviado de outro app chega anexado à conversa |
 | Lembretes | Notificação antes dos compromissos, mesmo com o app fechado |
