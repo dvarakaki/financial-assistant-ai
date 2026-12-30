@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:shortcutId="conversa" android:icon="@drawable/atalho_conversa" android:shortcutShortLabel="@string/atalho_conversa">
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="br.com.assessoria.app.teste" android:targetClass="br.com.assessoria.app.MainActivity">
+            <extra android:name="caminho" android:value="/index.html#nova" />
+        </intent>
+    </shortcut>
+    <shortcut android:shortcutId="agenda" android:icon="@drawable/atalho_agenda" android:shortcutShortLabel="@string/atalho_agenda">
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="br.com.assessoria.app.teste" android:targetClass="br.com.assessoria.app.MainActivity">
+            <extra android:name="caminho" android:value="/agenda.html" />
+        </intent>
+    </shortcut>
+    <shortcut android:shortcutId="quadro" android:icon="@drawable/atalho_quadro" android:shortcutShortLabel="@string/atalho_quadro">
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="br.com.assessoria.app.teste" android:targetClass="br.com.assessoria.app.MainActivity">
+            <extra android:name="caminho" android:value="/quadro.html" />
+        </intent>
+    </shortcut>
+    <shortcut android:shortcutId="extrato" android:icon="@drawable/atalho_extrato" android:shortcutShortLabel="@string/atalho_extrato">
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="br.com.assessoria.app.teste" android:targetClass="br.com.assessoria.app.MainActivity">
+            <extra android:name="caminho" android:value="/extrato.html" />
+        </intent>
+    </shortcut>
+</shortcuts>
