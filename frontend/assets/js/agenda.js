@@ -230,7 +230,10 @@
       if (meu !== estado.pedido) return;
       mostrarAviso(mensagem(erro));
     } finally {
-      if (meu === estado.pedido) mostrarCarregando(false);
+      if (meu === estado.pedido) {
+        mostrarCarregando(false);
+        window.UI.tirarEsqueleto(document.querySelector('.cal'));
+      }
     }
     if (!interacao) desenhar();
   }
@@ -243,6 +246,8 @@
       desenharProximos(corpo.eventos.map(preparar));
     } catch (erro) {
       lista.innerHTML = `<p class="proximos__vazio">${escapar(mensagem(erro))}</p>`;
+    } finally {
+      window.UI.tirarEsqueleto(lista);
     }
   }
 
@@ -262,7 +267,7 @@
   function desenharTitulo() {
     const { de, ate } = periodo();
     let texto;
-    if (estado.visao === 'dia') texto = rotuloDia(de, { ano: true });
+    if (estado.visao === 'dia') texto = rotuloDia(de, { ano: !document.documentElement.dataset.app });
     else if (estado.visao === 'mes') texto = `${MESES[estado.foco.getMonth()]} de ${estado.foco.getFullYear()}`;
     else if (de.getMonth() === ate.getMonth()) texto = `${de.getDate()} – ${ate.getDate()} de ${MESES[de.getMonth()]} de ${de.getFullYear()}`;
     else if (de.getFullYear() === ate.getFullYear()) texto = `${rotuloCurto(de)} – ${rotuloCurto(ate)} de ${ate.getFullYear()}`;

@@ -8,6 +8,7 @@
   <title>Agenda · AssessorIA</title>
   <script>try{var t=localStorage.getItem("assessoria_tema");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t;if(localStorage.getItem("assessoria_sidebar")==="oculta")document.documentElement.dataset.sidebar="oculta"}catch(e){}</script>
   <script>/* a barra de endereço mostra só o domínio; o arquivo real e a busca ficam no history.state (ver ui.js) */(function(){try{var c=location.pathname,s=history.state;if(c==="/"){if(s&&s.arquivo&&s.arquivo!=="/"&&s.arquivo!=="/index.html"){document.documentElement.style.visibility="hidden";location.replace(s.arquivo+(s.busca||""))}return}history.replaceState({arquivo:c,busca:location.search},"","/"+location.hash)}catch(e){}})();</script>
+  <script>/* dentro do app: marca antes de pintar, liga a troca animada de tela e só desenha com as abas prontas (#fim) */(function(){var h=document.documentElement;if(window.AssessorNative)h.dataset.app="android";else if(matchMedia("(display-mode: standalone)").matches||navigator.standalone===true)h.dataset.app="pwa";else return;var s=document.createElement("style");s.textContent="@view-transition{navigation:auto}";document.head.append(s);var l=document.createElement("link");l.rel="expect";l.setAttribute("blocking","render");l.href="#fim";document.head.append(l);try{var i=sessionStorage.getItem("app_ida");if(i){h.dataset.ida=i;sessionStorage.removeItem("app_ida")}}catch(e){}})();</script>
   <link rel="icon" href="favicon.ico?v=2" sizes="32x32" />
   <link rel="icon" href="assets/favicon.svg?v=2" type="image/svg+xml" />
   <link rel="apple-touch-icon" href="assets/apple-touch-icon.png?v=2" />
@@ -44,7 +45,7 @@
           <button class="btn btn--secondary btn--sm" type="button" id="pedir-assessor" title="Marcar conversando com o assessor">
             <span data-icon="message"></span><span class="rotulo-largo">Marcar pelo assessor</span>
           </button>
-          <button class="btn btn--primary btn--sm" type="button" id="novo-evento" title="Novo evento (C)">
+          <button class="btn btn--primary btn--sm app-fab" type="button" id="novo-evento" title="Novo evento (C)">
             <span data-icon="plus"></span><span>Novo evento</span>
           </button>
         </div>
@@ -68,14 +69,12 @@
 
             <section class="proximos" aria-labelledby="proximos-titulo">
               <h2 class="proximos__titulo" id="proximos-titulo">Próximos compromissos</h2>
-              <div class="proximos__lista" id="proximos-lista">
-                <p class="proximos__vazio">Carregando…</p>
-              </div>
+              <div class="proximos__lista is-esqueleto" id="proximos-lista"><div class="esq-lista"></div></div>
             </section>
           </aside>
 
           <!-- O calendário: barra de navegação e a visão escolhida. -->
-          <section class="cal" aria-labelledby="cal-titulo">
+          <section class="cal is-esqueleto" aria-labelledby="cal-titulo">
             <div class="cal__barra">
               <button class="btn btn--secondary btn--sm" type="button" id="ir-hoje" title="Ir para hoje (T)">Hoje</button>
               <div class="cal__setas">
@@ -209,5 +208,6 @@
   <script src="assets/js/ui.js?v=10"></script>
   <script src="assets/js/agenda.js?v=4"></script>
   <script src="assets/js/app.js"></script>
+  <span id="fim" hidden></span>
 </body>
 </html>

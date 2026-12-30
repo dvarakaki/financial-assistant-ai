@@ -845,3 +845,16 @@ body.esticando-ev, body.esticando-ev * { cursor: ns-resize !important; }
   .detalhe:not([hidden]) { animation: fade-only var(--dur) var(--ease); }
   .cor:hover { transform: none; }
 }
+
+/* carregando: blocos no lugar dos compromissos (o brilho vem de base.css) */
+.cal.is-esqueleto .grade__dia::before {
+  content: "";
+  position: absolute;
+  inset: 0 6px 0 4px;
+  background: linear-gradient(100deg, var(--surface-3) 38%, var(--surface-2) 50%, var(--surface-3) 62%) 100% 0 / 280% 100%;
+  mask: repeating-linear-gradient(transparent 0 var(--hora-h), #000 var(--hora-h) calc(var(--hora-h) * 2), transparent calc(var(--hora-h) * 2) calc(var(--hora-h) * 4));
+  -webkit-mask: repeating-linear-gradient(transparent 0 var(--hora-h), #000 var(--hora-h) calc(var(--hora-h) * 2), transparent calc(var(--hora-h) * 2) calc(var(--hora-h) * 4));
+  animation: esqueleto 1.4s linear infinite;
+  pointer-events: none;
+}
+@media (prefers-reduced-motion: reduce) { .cal.is-esqueleto .grade__dia::before { animation: none; } }
