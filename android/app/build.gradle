@@ -1,5 +1,7 @@
 plugins {
     id 'com.android.application'
+    id 'org.jetbrains.kotlin.plugin.compose'
+    id 'org.jetbrains.kotlin.plugin.serialization'
 }
 
 def lerPropriedades = { String nome ->
@@ -17,7 +19,7 @@ if (!servidor) throw new GradleException('Defina assessoria.url em android/local
 
 android {
     namespace 'br.com.assessoria.app'
-    compileSdk 36
+    compileSdk { version = release(37) { minorApiLevel = 1 } }
 
     defaultConfig {
         applicationId 'br.com.assessoria.app'
@@ -27,7 +29,10 @@ android {
         versionName '1.1'
         buildConfigField 'String', 'SERVIDOR', "\"${servidor}\""
     }
-    buildFeatures { buildConfig = true }
+    buildFeatures {
+        buildConfig = true
+        compose = true
+    }
 
     signingConfigs {
         release {
@@ -51,4 +56,15 @@ android {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
     }
+}
+
+dependencies {
+    implementation platform('androidx.compose:compose-bom:2026.12.00')
+    implementation 'androidx.compose.material3:material3'
+    implementation 'androidx.activity:activity-compose:1.13.1'
+    implementation 'androidx.lifecycle:lifecycle-viewmodel-compose:2.11.1'
+    implementation 'androidx.navigation:navigation-compose:2.10.2'
+    implementation 'androidx.work:work-runtime-ktx:2.12.0'
+    implementation 'org.jetbrains.kotlinx:kotlinx-serialization-json:1.13.0'
+    implementation 'com.squareup.okhttp3:okhttp:5.5.1'
 }
