@@ -8,6 +8,7 @@
   <title>Quadro do dia · AssessorIA</title>
   <script>try{var t=localStorage.getItem("assessoria_tema");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t;if(localStorage.getItem("assessoria_sidebar")==="oculta")document.documentElement.dataset.sidebar="oculta"}catch(e){}</script>
   <script>/* a barra de endereço mostra só o domínio; o arquivo real e a busca ficam no history.state (ver ui.js) */(function(){try{var c=location.pathname,s=history.state;if(c==="/"){if(s&&s.arquivo&&s.arquivo!=="/"&&s.arquivo!=="/index.html"){document.documentElement.style.visibility="hidden";location.replace(s.arquivo+(s.busca||""))}return}history.replaceState({arquivo:c,busca:location.search},"","/"+location.hash)}catch(e){}})();</script>
+  <script>/* dentro do app: marca antes de pintar, liga a troca animada de tela e só desenha com as abas prontas (#fim) */(function(){var h=document.documentElement;if(window.AssessorNative)h.dataset.app="android";else if(matchMedia("(display-mode: standalone)").matches||navigator.standalone===true)h.dataset.app="pwa";else return;var s=document.createElement("style");s.textContent="@view-transition{navigation:auto}";document.head.append(s);var l=document.createElement("link");l.rel="expect";l.setAttribute("blocking","render");l.href="#fim";document.head.append(l);try{var i=sessionStorage.getItem("app_ida");if(i){h.dataset.ida=i;sessionStorage.removeItem("app_ida")}}catch(e){}})();</script>
   <link rel="icon" href="favicon.ico?v=2" sizes="32x32" />
   <link rel="icon" href="assets/favicon.svg?v=2" type="image/svg+xml" />
   <link rel="apple-touch-icon" href="assets/apple-touch-icon.png?v=2" />
@@ -38,14 +39,14 @@
           <h1 class="page-header__title">Quadro do dia</h1>
         </div>
         <div class="page-header__actions">
-          <button class="btn btn--primary btn--sm" type="button" id="novo-cartao" title="Novo cartão (N)">
+          <button class="btn btn--primary btn--sm app-fab" type="button" id="novo-cartao" title="Novo cartão (N)">
             <span data-icon="plus"></span><span>Novo cartão</span>
           </button>
         </div>
       </header>
 
       <main class="page page--quadro" id="conteudo" tabindex="-1">
-        <div class="quadro">
+        <div class="quadro is-esqueleto">
 
           <!-- O topo da lousa: o dia, o andamento e o ponto. -->
           <section class="lousa" aria-label="Dia do quadro">
@@ -56,21 +57,21 @@
               <div class="lousa__data">
                 <span class="lousa__rotulo">Dia</span>
                 <button class="lousa__valor num" type="button" id="dia-escolher" aria-label="Escolher o dia" title="Escolher o dia">
-                  <span id="dia-valor">—</span>
+                  <span class="esq" style="--esq-l: 4ch" id="dia-valor">—</span>
                 </button>
                 <input class="lousa__seletor" type="date" id="dia-seletor" tabindex="-1" aria-hidden="true" />
-                <span class="lousa__semana" id="dia-semana">&nbsp;</span>
+                <span class="lousa__semana esq" style="--esq-l: 14ch" id="dia-semana">&nbsp;</span>
               </div>
               <button class="icon-btn" type="button" id="dia-seguinte" aria-label="Dia seguinte" title="Dia seguinte">
                 <span data-icon="chevron-right"></span>
               </button>
-              <button class="btn btn--ghost btn--sm" type="button" id="dia-hoje">Hoje</button>
+              <button class="btn btn--ghost btn--sm" type="button" id="dia-hoje" hidden>Hoje</button>
             </div>
 
             <div class="lousa__lado">
               <div class="andamento" id="andamento" aria-live="polite">
                 <div class="andamento__texto">
-                  <span class="andamento__numeros num" id="andamento-numeros">—</span>
+                  <span class="andamento__numeros num esq" id="andamento-numeros">—</span>
                   <span class="andamento__rotulo" id="andamento-rotulo">feitos</span>
                 </div>
                 <div class="andamento__barra" aria-hidden="true"><span id="andamento-barra"></span></div>
@@ -229,5 +230,6 @@
   <script src="assets/js/ui.js?v=10"></script>
   <script src="assets/js/quadro.js?v=2"></script>
   <script src="assets/js/app.js"></script>
+  <span id="fim" hidden></span>
 </body>
 </html>

@@ -109,7 +109,10 @@
         desenharAndamento();
       }
     } finally {
-      if (meu === pedidoAtual) board.classList.remove('is-trocando');
+      if (meu === pedidoAtual) {
+        board.classList.remove('is-trocando');
+        window.UI.tirarEsqueleto(document.querySelector('.quadro'));
+      }
     }
   }
 
