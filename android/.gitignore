@@ -1,0 +1,7 @@
+# endereço do servidor, SDK e assinatura: ficam só nesta máquina
+local.properties
+keystore.properties
+*.keystore
+*.apk
+.gradle/
+build/

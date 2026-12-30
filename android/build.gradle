@@ -1,0 +1,8 @@
+plugins {
+    id 'com.android.application' version '9.3.1' apply false
+}
+
+// Fora da pasta do projeto: o OneDrive trava os arquivos do build no meio.
+allprojects {
+    layout.buildDirectory = new File(System.getProperty('user.home'), ".assessoria-build/${project.name}")
+}
