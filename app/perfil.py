@@ -10,8 +10,8 @@ Dois tipos de dado, duas formas de guardar:
     uma lista de frases indexada como um bloco só faria a última desaparecer
     na busca por similaridade.
 
-Só existe escrita (chamada pela rota POST /perfil). Leitura é feita pelas
-tools em app/tools/perfil.py, nunca pelo chat.
+Escrita e leitura da tela: rotas POST e GET /perfil. No chat, a leitura é das
+tools em app/tools/perfil.py.
 """
 
 import uuid
