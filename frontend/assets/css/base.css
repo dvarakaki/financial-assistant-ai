@@ -1135,3 +1135,48 @@ a.user:hover .user__engrenagem { transform: rotate(60deg); }
 }
 .chip:has(input:focus-visible) { outline: 2px solid var(--brand); outline-offset: 2px; }
 .chip__dot { width: 8px; height: 8px; border-radius: 50%; background: var(--cor, var(--tag)); }
+
+/* =========================================================
+   Esqueleto: a forma da tela aparece antes da resposta do servidor
+   A classe .is-esqueleto já vem no HTML; o script da página a tira na
+   primeira resposta (ou no erro). .esq são os valores; .esq-lista, as
+   listas ainda vazias.
+   ========================================================= */
+.is-esqueleto .esq,
+.is-esqueleto .esq-lista:empty::before,
+.esq-bloco {
+  background: linear-gradient(100deg, var(--surface-3) 38%, var(--surface-2) 50%, var(--surface-3) 62%) 100% 0 / 280% 100%;
+  animation: esqueleto 1.4s linear infinite;
+}
+@keyframes esqueleto { to { background-position: 0 0; } }
+.is-esqueleto .esq {
+  display: inline-block;
+  min-width: var(--esq-l, 7ch);
+  max-width: 100%;
+  border-radius: 8px;
+  color: transparent !important;
+  user-select: none;
+}
+:is(.painel, .extrato).is-esqueleto :is(.painel__conteudo, .dias, .extrato__totais) { opacity: 1 !important; }
+.is-esqueleto .esq > * { visibility: hidden; }
+.is-esqueleto .esq-lista:empty::before {
+  --linha: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='100%25' height='60'%3E%3Ccircle cx='20' cy='30' r='20'/%3E%3Crect x='54' y='15' width='46%25' height='12' rx='6'/%3E%3Crect x='54' y='35' width='28%25' height='10' rx='5'/%3E%3Crect x='82%25' y='22' width='18%25' height='14' rx='7'/%3E%3C/svg%3E");
+  content: "";
+  display: block;
+  height: calc(60px * var(--esq-n, 3));
+  -webkit-mask: var(--linha) 0 0 / 100% 60px repeat-y;
+  mask: var(--linha) 0 0 / 100% 60px repeat-y;
+}
+.is-esqueleto .esq-grafico:empty::before { height: 260px; border-radius: var(--r-lg); -webkit-mask: none; mask: none; }
+/* o conteúdo entra no lugar do esqueleto com um esmaecer curto */
+.saiu-do-esqueleto :is(.esq, .esq-lista) { animation: rise-in var(--dur-enter) var(--ease-out); }
+
+/* conversa sendo aberta */
+.esq-conversa { display: flex; flex-direction: column; gap: 22px; padding-top: 8px; }
+.esq-conversa span { height: 44px; border-radius: 18px; }
+.esq-conversa span:nth-child(odd) { align-self: flex-end; width: 58%; }
+.esq-conversa span:nth-child(even) { width: 84%; height: 96px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .is-esqueleto .esq, .is-esqueleto .esq-lista:empty::before, .esq-bloco { animation: none; }
+}
