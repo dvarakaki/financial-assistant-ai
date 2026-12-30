@@ -1,0 +1,93 @@
+/* Só vale dentro do app Android ou do site instalado (app.js marca o <html>). */
+
+.app-abas { display: none; }
+
+html[data-app] body { -webkit-tap-highlight-color: transparent; overscroll-behavior-y: none; }
+/* o que o navegador faz e um app não: selecionar o menu num toque longo */
+html[data-app] :is(.app-abas, .sidebar, .page-header) { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+
+@media (max-width: 1023px) {
+  html.com-abas { --app-abas-h: calc(62px + env(safe-area-inset-bottom)); }
+
+  html.com-abas .app-abas {
+    position: fixed;
+    inset: auto 0 0 0;
+    z-index: 40;               /* abaixo da gaveta e do véu */
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    height: var(--app-abas-h);
+    padding-bottom: env(safe-area-inset-bottom);
+    background: var(--surface);
+    border-top: 1px solid var(--border);
+  }
+  .app-abas__item {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    color: var(--text-3);
+    font-size: 0.6875rem;
+    font-weight: 500;
+    text-decoration: none;
+  }
+  .app-abas__icone {
+    display: grid;
+    place-items: center;
+    width: 52px;
+    height: 28px;
+    border-radius: var(--r-full);
+    transition: background-color var(--dur) var(--ease);
+    --icon: 20px;
+  }
+  .app-abas__item[aria-current="page"] { color: var(--text); }
+  .app-abas__item[aria-current="page"] .app-abas__icone { background: var(--brand-soft); color: var(--brand-text); }
+  .app-abas__item:active .app-abas__icone { background: var(--surface-2); }
+
+  /* a página termina acima das abas */
+  html.com-abas body { padding-bottom: var(--app-abas-h); min-height: 100dvh; box-sizing: border-box; }
+  html.com-abas .app { min-height: calc(100dvh - var(--app-abas-h)); }
+  html.com-abas .main--chat,
+  html.com-abas body[data-page="agenda"] .main { height: calc(100dvh - var(--app-abas-h)); }
+
+  /* a navegação principal já está nas abas */
+  html.com-abas .sidebar .nav { display: none; }
+
+  /* com o teclado aberto, as abas saem da frente */
+  html.com-abas body:has(:is(textarea, input:not([type="checkbox"], [type="radio"], [type="file"])):focus) { --app-abas-h: 0px; }
+  html.com-abas body:has(:is(textarea, input:not([type="checkbox"], [type="radio"], [type="file"])):focus) .app-abas { display: none; }
+}
+
+/* chave liga/desliga (Configurações > Aplicativo) */
+.chave {
+  appearance: none;
+  position: relative;
+  flex-shrink: 0;
+  width: 46px;
+  height: 28px;
+  margin: 0 0 0 auto;
+  border-radius: 999px;
+  background: var(--border-strong);
+  cursor: pointer;
+  transition: background-color var(--dur) var(--ease);
+}
+.chave::before {
+  content: "";
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+  transition: transform var(--dur) var(--ease-out);
+}
+.chave:checked { background: var(--brand); }
+.chave:checked::before { transform: translateX(18px); }
+.chave:disabled { opacity: 0.4; }
+.app-select { width: auto; margin-left: auto; }
+
+/* no celular as linhas das Configurações empilham; estas continuam lado a lado */
+.conta__opcao.app-linha { flex-direction: row; flex-wrap: nowrap; align-items: center; justify-content: space-between; }
+.app-linha .conta__texto { flex: 1; min-width: 0; }
