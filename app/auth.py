@@ -43,6 +43,8 @@ from app import contas
 from app.config import CADASTRO_ABERTO, CADASTRO_CONVITE
 
 COOKIE_SESSAO = "assessoria_sessao"
+# Marca que o app Android acrescenta ao User-Agent (android/.../MainActivity.java).
+MARCA_DO_APP = "AssessorIAApp"
 
 # Cabeçalhos que túneis (ngrok, cloudflared) e hospedagens (Render, Railway)
 # acrescentam. Quem abre o navegador direto em 127.0.0.1 não os tem.
@@ -143,11 +145,16 @@ def _erro(status: int, texto: str) -> JSONResponse:
     return JSONResponse(status_code=status, content={"detail": texto})
 
 
+def _validade(request: Request):
+    agente = request.headers.get("user-agent", "")
+    return contas.VALIDADE_SESSAO_APP if MARCA_DO_APP in agente else contas.VALIDADE_SESSAO
+
+
 def _com_sessao(resposta: JSONResponse, request: Request, token: str) -> JSONResponse:
     resposta.set_cookie(
         COOKIE_SESSAO,
         token,
-        max_age=int(contas.VALIDADE_SESSAO.total_seconds()),
+        max_age=int(_validade(request).total_seconds()),
         httponly=True,
         samesite="lax",
         secure=_https(request),
@@ -158,7 +165,9 @@ def _com_sessao(resposta: JSONResponse, request: Request, token: str) -> JSONRes
 
 
 def _abrir_sessao(request: Request, usuario: dict, status: int = 200) -> JSONResponse:
-    token = contas.criar_sessao(usuario["id"], ip_de(request), request.headers.get("user-agent"))
+    token = contas.criar_sessao(
+        usuario["id"], ip_de(request), request.headers.get("user-agent"), _validade(request)
+    )
     return _com_sessao(JSONResponse(status_code=status, content={"usuario": usuario}), request, token)
 
 

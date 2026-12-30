@@ -34,6 +34,9 @@ from app.infra.db import get_conn_sistema
 from app.infra.schema import garantir_schema
 
 VALIDADE_SESSAO = timedelta(days=7)
+# App instalado no celular (ver app/auth.py): não faz sentido pedir a senha toda
+# semana num aparelho pessoal, que ainda pode ter a trava por biometria.
+VALIDADE_SESSAO_APP = timedelta(days=30)
 _CACHE_SEGUNDOS = 60
 _EMAIL = re.compile(r"^[^@\s]{1,64}@[^@\s]+\.[^@\s]{2,}$")
 TAMANHO_MAXIMO_NOME = 80
@@ -276,7 +279,12 @@ _cache: dict[str, tuple[float, dict, datetime]] = {}   # hash -> (quando, conta,
 _trava_cache = threading.Lock()
 
 
-def criar_sessao(usuario_id: str, ip: str | None = None, agente: str | None = None) -> str:
+def criar_sessao(
+    usuario_id: str,
+    ip: str | None = None,
+    agente: str | None = None,
+    validade: timedelta = VALIDADE_SESSAO,
+) -> str:
     """Abre uma sessão e devolve o token (vai no cookie; o banco guarda o hash)."""
     token = secrets.token_urlsafe(32)
     conn = get_conn_sistema()
@@ -287,7 +295,7 @@ def criar_sessao(usuario_id: str, ip: str | None = None, agente: str | None = No
                 INSERT INTO sessoes_login (token_hash, usuario_id, expira_em, ip, agente)
                 VALUES (%s, %s, %s, %s, %s);
                 """,
-                (_hash_token(token), usuario_id, _agora() + VALIDADE_SESSAO,
+                (_hash_token(token), usuario_id, _agora() + validade,
                  (ip or "")[:64] or None, (agente or "")[:300] or None),
             )
             # Limpeza de passagem: sessões vencidas de qualquer conta.
