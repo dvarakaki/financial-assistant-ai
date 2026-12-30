@@ -811,6 +811,14 @@
   document.getElementById('anexar').addEventListener('click', () => arquivoAnexo.click());
   document.getElementById('anexo-tirar').addEventListener('click', () => { tirarAnexo(); inputPergunta.focus(); });
   arquivoAnexo.addEventListener('change', () => anexar(arquivoAnexo.files[0]));
+  // App Android: print ou texto mandado por "Compartilhar" (ver app.js).
+  document.addEventListener('app:anexar', (evento) => anexar(evento.detail));
+  document.addEventListener('app:texto', (evento) => {
+    inputPergunta.value = String(evento.detail).slice(0, 2000);
+    ajustarAltura();
+    atualizarBotaoEnviar();
+    inputPergunta.focus();
+  });
   document.addEventListener('paste', (evento) => {
     const imagem = [...(evento.clipboardData?.files || [])].find((f) => f.type.startsWith('image/'));
     if (!imagem) return;
