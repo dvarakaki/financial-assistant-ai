@@ -91,6 +91,10 @@ O que ele tem de diferente é a conferência. Antes de a resposta aparecer, um *
 
 Cada recurso está explicado em [docs/funcionalidades.md](docs/funcionalidades.md).
 
+## No celular
+
+O AssessorIA também é um app. No Android, é um [app instalável](android/README.md) com abas, envio de prints por "Compartilhar", lembretes e bloqueio por biometria. No iPhone, o site pode ser adicionado à Tela de Início.
+
 ## Arquitetura
 
 ```mermaid
@@ -163,6 +167,7 @@ O app abre em `http://127.0.0.1:8000`, e as tabelas do PostgreSQL são criadas n
 ## Estrutura
 
 ```text
+├── android/        app Android
 ├── app/            API, agentes e regras de negócio
 │   ├── infra/      PostgreSQL e Qdrant
 │   ├── routes/     rotas HTTP
