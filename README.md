@@ -93,7 +93,7 @@ Cada recurso está explicado em [docs/funcionalidades.md](docs/funcionalidades.m
 
 ## No celular
 
-O AssessorIA também é um app. No Android, é um [app instalável](android/README.md) com abas, envio de prints por "Compartilhar", lembretes e bloqueio por biometria. No iPhone, o site pode ser adicionado à Tela de Início.
+O AssessorIA também é um app. No Android, é um [app nativo](android/README.md) em Kotlin e Jetpack Compose, com envio de prints por "Compartilhar", lembretes e bloqueio por biometria. No iPhone, o site pode ser adicionado à Tela de Início.
 
 ## Arquitetura
 
