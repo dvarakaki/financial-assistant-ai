@@ -99,6 +99,7 @@
       if (meu === pedidoAtual) {
         painel.setAttribute('aria-busy', 'false');
         painel.classList.remove('is-carregando');
+        window.UI.tirarEsqueleto(painel);
       }
     }
   }

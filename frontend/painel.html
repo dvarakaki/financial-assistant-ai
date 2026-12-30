@@ -8,6 +8,7 @@
   <title>Painel financeiro · AssessorIA</title>
   <script>try{var t=localStorage.getItem("assessoria_tema");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t;if(localStorage.getItem("assessoria_sidebar")==="oculta")document.documentElement.dataset.sidebar="oculta"}catch(e){}</script>
   <script>/* a barra de endereço mostra só o domínio; o arquivo real e a busca ficam no history.state (ver ui.js) */(function(){try{var c=location.pathname,s=history.state;if(c==="/"){if(s&&s.arquivo&&s.arquivo!=="/"&&s.arquivo!=="/index.html"){document.documentElement.style.visibility="hidden";location.replace(s.arquivo+(s.busca||""))}return}history.replaceState({arquivo:c,busca:location.search},"","/"+location.hash)}catch(e){}})();</script>
+  <script>/* dentro do app: marca antes de pintar, liga a troca animada de tela e só desenha com as abas prontas (#fim) */(function(){var h=document.documentElement;if(window.AssessorNative)h.dataset.app="android";else if(matchMedia("(display-mode: standalone)").matches||navigator.standalone===true)h.dataset.app="pwa";else return;var s=document.createElement("style");s.textContent="@view-transition{navigation:auto}";document.head.append(s);var l=document.createElement("link");l.rel="expect";l.setAttribute("blocking","render");l.href="#fim";document.head.append(l);try{var i=sessionStorage.getItem("app_ida");if(i){h.dataset.ida=i;sessionStorage.removeItem("app_ida")}}catch(e){}})();</script>
   <link rel="icon" href="favicon.ico?v=2" sizes="32x32" />
   <link rel="icon" href="assets/favicon.svg?v=2" type="image/svg+xml" />
   <link rel="apple-touch-icon" href="assets/apple-touch-icon.png?v=2" />
@@ -46,7 +47,7 @@
       </header>
 
       <main class="page" id="conteudo" tabindex="-1">
-        <div class="page__inner painel" id="painel" aria-busy="true">
+        <div class="page__inner painel is-esqueleto" id="painel" aria-busy="true">
 
           <!-- O filtro do painel: o mês. Tudo abaixo segue o mês escolhido. -->
           <section class="periodo card" aria-label="Mês do painel">
@@ -56,7 +57,7 @@
               </button>
               <div class="periodo__textos">
                 <span class="periodo__rotulo" id="mes-trecho">Mês</span>
-                <h2 class="periodo__valor" id="mes-valor" aria-live="polite">—</h2>
+                <h2 class="periodo__valor esq" style="--esq-l: 9ch" id="mes-valor" aria-live="polite">—</h2>
               </div>
               <button class="icon-btn" type="button" id="mes-seguinte" aria-label="Mês seguinte" title="Mês seguinte (→)" disabled>
                 <span data-icon="chevron-right"></span>
@@ -65,7 +66,7 @@
             </div>
             <div class="periodo__historico">
               <span class="periodo__rotulo">Saldo de todo o histórico</span>
-              <span class="periodo__saldo" id="saldo-historico">—</span>
+              <span class="periodo__saldo esq" id="saldo-historico">—</span>
             </div>
           </section>
 
@@ -80,26 +81,26 @@
             <section class="kpis" aria-label="Números do mês">
               <article class="card kpi kpi--entradas">
                 <div class="kpi__topo"><span class="kpi__icone" data-icon="arrow-down-left"></span><h3 class="kpi__rotulo">Entradas</h3></div>
-                <span class="kpi__valor" id="kpi-entradas">—</span>
+                <span class="kpi__valor esq" id="kpi-entradas">—</span>
                 <span class="delta" id="kpi-entradas-delta" hidden></span>
-                <span class="kpi__nota" id="kpi-entradas-nota">&nbsp;</span>
+                <span class="kpi__nota esq" style="--esq-l: 14ch" id="kpi-entradas-nota">&nbsp;</span>
               </article>
               <article class="card kpi kpi--saidas">
                 <div class="kpi__topo"><span class="kpi__icone" data-icon="arrow-up-right"></span><h3 class="kpi__rotulo" id="kpi-saidas-rotulo">Gastos</h3></div>
-                <span class="kpi__valor" id="kpi-saidas">—</span>
+                <span class="kpi__valor esq" id="kpi-saidas">—</span>
                 <span class="delta" id="kpi-saidas-delta" hidden></span>
-                <span class="kpi__nota" id="kpi-saidas-nota">&nbsp;</span>
+                <span class="kpi__nota esq" style="--esq-l: 14ch" id="kpi-saidas-nota">&nbsp;</span>
               </article>
               <article class="card kpi kpi--saldo">
                 <div class="kpi__topo"><span class="kpi__icone" data-icon="wallet"></span><h3 class="kpi__rotulo" id="kpi-saldo-rotulo">Sobrou no mês</h3></div>
-                <span class="kpi__valor" id="kpi-saldo">—</span>
+                <span class="kpi__valor esq" id="kpi-saldo">—</span>
                 <span class="delta" id="kpi-saldo-delta" hidden></span>
-                <span class="kpi__nota" id="kpi-saldo-nota">&nbsp;</span>
+                <span class="kpi__nota esq" style="--esq-l: 14ch" id="kpi-saldo-nota">&nbsp;</span>
               </article>
               <article class="card kpi kpi--metas">
                 <div class="kpi__topo"><span class="kpi__icone" data-icon="piggy-bank"></span><h3 class="kpi__rotulo" id="kpi-metas-rotulo">Guardado neste mês</h3></div>
-                <span class="kpi__valor" id="kpi-metas">—</span>
-                <span class="kpi__nota" id="kpi-metas-nota">&nbsp;</span>
+                <span class="kpi__valor esq" id="kpi-metas">—</span>
+                <span class="kpi__nota esq" style="--esq-l: 14ch" id="kpi-metas-nota">&nbsp;</span>
               </article>
             </section>
 
@@ -114,9 +115,9 @@
                   <div class="medidor__trilho" aria-hidden="true"><span class="medidor__barra" id="medidor-barra"></span></div>
                   <span class="medidor__texto" id="medidor-texto"></span>
                 </div>
-                <dl class="ritmo__lista" id="ritmo-lista"></dl>
+                <dl class="ritmo__lista esq-lista" id="ritmo-lista"></dl>
               </article>
-              <div class="painel__grafico" id="grafico-dia"></div>
+              <div class="painel__grafico esq-lista esq-grafico" id="grafico-dia"></div>
             </section>
 
             <!-- O que a pessoa combinou com o assessor: metas de economia e limites de gasto. -->
@@ -133,14 +134,14 @@
                     <h3 class="bloco__titulo" id="titulo-metas"><span data-icon="target"></span>Metas de economia</h3>
                     <span class="bloco__sub" id="metas-sub"></span>
                   </header>
-                  <ul class="objetivos__lista" id="metas"></ul>
+                  <ul class="objetivos__lista esq-lista" id="metas"></ul>
                 </article>
                 <article class="card bloco" aria-labelledby="titulo-limites">
                   <header class="bloco__topo">
                     <h3 class="bloco__titulo" id="titulo-limites"><span data-icon="scale"></span>Limites de gasto</h3>
                     <span class="bloco__sub" id="limites-sub"></span>
                   </header>
-                  <ul class="objetivos__lista" id="limites"></ul>
+                  <ul class="objetivos__lista esq-lista" id="limites"></ul>
                   <p class="bloco__dica" id="limites-dica" hidden><span class="limite__marca-legenda" aria-hidden="true"></span>A marca na barra é quanto caberia gastar até hoje para fechar o mês no limite.</p>
                 </article>
               </div>
@@ -152,7 +153,7 @@
                   <h3 class="bloco__titulo" id="titulo-categorias">Onde você mais gastou</h3>
                   <span class="bloco__sub" id="categorias-sub"></span>
                 </header>
-                <ol class="categorias" id="categorias"></ol>
+                <ol class="categorias esq-lista" id="categorias"></ol>
                 <p class="bloco__dica" id="categorias-dica" hidden>Toque numa categoria para perguntar ao assessor sobre ela.</p>
               </article>
 
@@ -161,7 +162,7 @@
                   <h3 class="bloco__titulo" id="titulo-gastos">Maiores gastos</h3>
                   <span class="bloco__sub" id="gastos-sub"></span>
                 </header>
-                <ol class="gastos" id="gastos"></ol>
+                <ol class="gastos esq-lista" id="gastos"></ol>
               </article>
             </section>
 
@@ -173,14 +174,14 @@
                   <p class="secao__sub" id="analises-sub">Como o dinheiro entrou e saiu, os gastos que se repetem e a comparação com os meses anteriores.</p>
                 </div>
               </header>
-              <div class="painel__grafico" id="grafico-fluxo"></div>
+              <div class="painel__grafico esq-lista esq-grafico" id="grafico-fluxo"></div>
               <div class="blocos">
                 <article class="card bloco" aria-labelledby="titulo-origens">
                   <header class="bloco__topo">
                     <h3 class="bloco__titulo" id="titulo-origens"><span data-icon="arrow-down-left"></span>De onde veio o dinheiro</h3>
                     <span class="bloco__sub" id="origens-sub"></span>
                   </header>
-                  <ol class="gastos" id="origens"></ol>
+                  <ol class="gastos esq-lista" id="origens"></ol>
                   <p class="bloco__dica" id="origens-demais" hidden></p>
                 </article>
                 <article class="card bloco" aria-labelledby="titulo-repetidos">
@@ -188,19 +189,19 @@
                     <h3 class="bloco__titulo" id="titulo-repetidos"><span data-icon="history"></span>Gastos que se repetem</h3>
                     <span class="bloco__sub" id="repetidos-sub"></span>
                   </header>
-                  <ol class="gastos" id="repetidos"></ol>
+                  <ol class="gastos esq-lista" id="repetidos"></ol>
                   <p class="bloco__dica" id="repetidos-dica" hidden>Toque num gasto para ver cada vez que ele aconteceu no extrato.</p>
                 </article>
               </div>
               <div class="blocos">
-                <div class="painel__grafico" id="grafico-semana"></div>
+                <div class="painel__grafico esq-lista esq-grafico" id="grafico-semana"></div>
                 <article class="card bloco" aria-labelledby="titulo-faixas">
                   <header class="bloco__topo">
                     <h3 class="bloco__titulo" id="titulo-faixas"><span data-icon="scale"></span>Tamanho dos gastos</h3>
                     <span class="bloco__sub" id="faixas-sub"></span>
                   </header>
                   <p class="faixas__resumo" id="faixas-resumo" hidden></p>
-                  <ol class="faixas" id="faixas"></ol>
+                  <ol class="faixas esq-lista" id="faixas"></ol>
                 </article>
               </div>
               <article class="card bloco" aria-labelledby="titulo-meses">
@@ -208,17 +209,17 @@
                   <h3 class="bloco__titulo" id="titulo-meses"><span data-icon="table"></span>Mês a mês</h3>
                   <span class="bloco__sub" id="meses-sub"></span>
                 </header>
-                <div class="meses" id="meses"></div>
+                <div class="meses esq-lista" id="meses"></div>
               </article>
             </section>
             <section class="blocos">
-              <div class="painel__grafico" id="grafico-mes"></div>
+              <div class="painel__grafico esq-lista esq-grafico" id="grafico-mes"></div>
               <article class="card bloco" aria-labelledby="titulo-recentes">
                 <header class="bloco__topo">
                   <h3 class="bloco__titulo" id="titulo-recentes">Movimentações recentes</h3>
                   <span class="bloco__sub" id="recentes-sub"></span>
                 </header>
-                <ul class="recentes" id="recentes"></ul>
+                <ul class="recentes esq-lista" id="recentes"></ul>
                 <a class="btn btn--secondary btn--sm bloco__rodape" id="ver-extrato" href="extrato.html">
                   <span data-icon="receipt"></span><span>Ver extrato completo</span>
                 </a>
@@ -234,5 +235,6 @@
   <script src="assets/js/graficos.js"></script>
   <script src="assets/js/painel.js"></script>
   <script src="assets/js/app.js"></script>
+  <span id="fim" hidden></span>
 </body>
 </html>
