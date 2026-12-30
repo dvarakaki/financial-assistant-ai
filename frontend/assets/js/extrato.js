@@ -221,6 +221,7 @@
       if (meu === pedidoAtual) {
         raiz.setAttribute('aria-busy', 'false');
         raiz.classList.remove('is-carregando');
+        window.UI.tirarEsqueleto(raiz);
         $('mais').disabled = false;
       }
     }
