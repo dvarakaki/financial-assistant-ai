@@ -44,6 +44,11 @@ services:
       - key: TYPESAFE_API_KEY
         sync: false
 
+      # Uma chamada a /health a cada 10 min para a instância gratuita não dormir
+      # (app/acordado.py). "false" desliga.
+      - key: MANTER_ACORDADO
+        value: "true"
+
       # LangSmith (opcional)
       - key: LANGSMITH_TRACING
         value: "true"
