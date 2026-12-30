@@ -326,3 +326,10 @@
 }
 .login__troca-botao:hover { text-decoration-thickness: 2px; }
 .login__troca-botao:disabled { opacity: 0.5; cursor: default; }
+
+/* ---- campo conferido enquanto a pessoa digita (login.js) ---- */
+.campo-ok { position: absolute; right: 14px; color: var(--ok); --icon: 18px; opacity: 0; pointer-events: none; transition: opacity var(--dur) var(--ease); }
+.is-ok .campo-ok { opacity: 1; }
+.input-group:has(.campo-ok) .input { padding-right: 42px; }
+.is-ok .input:not(:focus) { border-color: color-mix(in srgb, var(--ok) 55%, var(--border-strong)); }
+.is-ok .input-group__lead { color: var(--ok); }

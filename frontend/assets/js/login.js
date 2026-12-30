@@ -105,7 +105,11 @@
     });
 
     [[els.nome, els.erroNome], [els.email, els.erroEmail], [els.senha, els.erroSenha], [els.convite, els.erroConvite]]
-      .forEach(([input, caixa]) => limparCampo(input, caixa));
+      .forEach(([input, caixa]) => {
+        clearTimeout(esperas.get(input));
+        limparCampo(input, caixa);
+        if (input.value && !problema(input)) aprovar(input);   // o que já estava certo continua certo
+      });
     erroGeral('');
     mostrarForca();
 
@@ -130,9 +134,54 @@
     trocarModo(modo === 'entrar' ? 'cadastro' : 'entrar');
   });
 
+  /* ---------------------------------------------- validação enquanto digita
+     As mesmas regras do envio (validar). Entrando, o e-mail só é conferido
+     se tiver "@": a conta dona do servidor entra com um nome de usuário. */
+  const EMAIL_VALIDO = /^[^@\s]+@[^@\s]+\.[^@\s]{2,}$/;
+  const esperas = new Map();
+  const digitados = new Set();
+
+  // O que há de errado no campo, em uma frase ('' = tudo certo).
+  function problema(input) {
+    const criando = modo === 'cadastro';
+    const valor = input.value.trim();
+    if (input === els.nome) return valor ? '' : 'Informe seu nome.';
+    if (input === els.convite) return valor ? '' : 'Informe o código de convite.';
+    if (input === els.email) {
+      if (!valor) return 'Informe o e-mail.';
+      if ((criando || valor.includes('@')) && !EMAIL_VALIDO.test(valor)) {
+        return valor.includes('@')
+          ? 'Falta completar o e-mail: algo como nome@exemplo.com.'
+          : 'O e-mail precisa ter um @: algo como nome@exemplo.com.';
+      }
+      return '';
+    }
+    if (!input.value) return 'Informe a senha.';
+    const faltam = 8 - [...input.value].length;
+    if (criando && faltam > 0) return `A senha precisa ter pelo menos 8 caracteres (${faltam === 1 ? 'falta 1' : `faltam ${faltam}`}).`;
+    return '';
+  }
+
+  function aprovar(input) {
+    const grupo = input.closest('.input-group');
+    // entrando, só o servidor sabe se a senha está certa: nada de visto nela
+    if (input === els.senha && modo === 'entrar') return;
+    if (grupo.classList.contains('is-ok')) return;
+    grupo.classList.add('is-ok');
+    const visto = grupo.querySelector('.campo-ok svg');
+    if (visto) animar(visto, 'pop');
+  }
+
+  function conferir(input, caixa) {
+    const texto = problema(input);
+    if (texto) erroNoCampo(input, caixa, texto);
+    else aprovar(input);
+  }
+
   /* ---------------------------------------------- erros */
   function erroNoCampo(input, caixa, texto) {
     input.setAttribute('aria-invalid', 'true');
+    input.closest('.input-group').classList.remove('is-ok');
     caixa.innerHTML = `${icon('alert-circle')}<span></span>`;
     caixa.querySelector('span').textContent = texto;
     caixa.hidden = false;
@@ -141,6 +190,7 @@
 
   function limparCampo(input, caixa) {
     input.removeAttribute('aria-invalid');
+    input.closest('.input-group').classList.remove('is-ok');
     caixa.hidden = true;
   }
 
@@ -155,6 +205,16 @@
         limparCampo(input, caixa);
         erroGeral('');
         if (input === els.senha || input === els.email) mostrarForca();
+        // acerto aparece na hora; erro espera a pessoa parar de digitar
+        clearTimeout(esperas.get(input));
+        digitados.add(input);
+        if (!problema(input)) aprovar(input);
+        else esperas.set(input, setTimeout(() => conferir(input, caixa), 700));
+      });
+      // saiu do campo: confere já (se chegou a escrever algo nele)
+      input.addEventListener('blur', () => {
+        clearTimeout(esperas.get(input));
+        if (digitados.has(input) && !input.hasAttribute('aria-invalid')) conferir(input, caixa);
       });
     });
 
@@ -291,28 +351,20 @@
     els.trocaBotao.disabled = sim;
   }
 
-  const EMAIL_VALIDO = /^[^@\s]+@[^@\s]+\.[^@\s]{2,}$/;
-
   // Confere o que dá para conferir aqui; o servidor confere tudo de novo.
   function validar() {
     const criando = modo === 'cadastro';
-    const nome = els.nome.value.trim();
-    const email = els.email.value.trim();
-    const senha = els.senha.value;
+    const campos = [[els.email, els.erroEmail], [els.senha, els.erroSenha]];
+    if (criando) campos.unshift([els.nome, els.erroNome]);
+    if (criando && cadastro.convite) campos.push([els.convite, els.erroConvite]);
     let primeiro = null;
-    const falhar = (input, caixa, texto) => {
+    campos.forEach(([input, caixa]) => {
+      clearTimeout(esperas.get(input));
+      const texto = problema(input);
+      if (!texto) return;
       erroNoCampo(input, caixa, texto);
       primeiro ??= input;
-    };
-
-    if (criando && !nome) falhar(els.nome, els.erroNome, 'Informe seu nome.');
-    if (!email) falhar(els.email, els.erroEmail, 'Informe o e-mail.');
-    else if (criando && !EMAIL_VALIDO.test(email)) falhar(els.email, els.erroEmail, 'Confira o e-mail: algo como nome@exemplo.com.');
-    if (!senha) falhar(els.senha, els.erroSenha, 'Informe a senha.');
-    else if (criando && [...senha].length < 8) falhar(els.senha, els.erroSenha, 'A senha precisa ter pelo menos 8 caracteres.');
-    if (criando && cadastro.convite && !els.convite.value.trim()) {
-      falhar(els.convite, els.erroConvite, 'Informe o código de convite.');
-    }
+    });
     if (primeiro) primeiro.focus();
     return !primeiro;
   }

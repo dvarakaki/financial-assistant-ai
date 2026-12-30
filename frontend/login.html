@@ -9,6 +9,7 @@
   <title>Entrar · AssessorIA</title>
   <script>try{var t=localStorage.getItem("assessoria_tema");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t}catch(e){}</script>
   <script>/* a barra de endereço mostra só o domínio; o arquivo real e a busca ficam no history.state (ver ui.js) */(function(){try{var c=location.pathname,s=history.state;if(c==="/"){if(s&&s.arquivo&&s.arquivo!=="/"&&s.arquivo!=="/index.html"){document.documentElement.style.visibility="hidden";location.replace(s.arquivo+(s.busca||""))}return}history.replaceState({arquivo:c,busca:location.search},"","/"+location.hash)}catch(e){}})();</script>
+  <script>/* dentro do app: marca antes de pintar, liga a troca animada de tela e só desenha com as abas prontas (#fim) */(function(){var h=document.documentElement;if(window.AssessorNative)h.dataset.app="android";else if(matchMedia("(display-mode: standalone)").matches||navigator.standalone===true)h.dataset.app="pwa";else return;var s=document.createElement("style");s.textContent="@view-transition{navigation:auto}";document.head.append(s);var l=document.createElement("link");l.rel="expect";l.setAttribute("blocking","render");l.href="#fim";document.head.append(l);try{var i=sessionStorage.getItem("app_ida");if(i){h.dataset.ida=i;sessionStorage.removeItem("app_ida")}}catch(e){}})();</script>
   <link rel="icon" href="favicon.ico?v=2" sizes="32x32" />
   <link rel="icon" href="assets/favicon.svg?v=2" type="image/svg+xml" />
   <link rel="apple-touch-icon" href="assets/apple-touch-icon.png?v=2" />
@@ -93,8 +94,9 @@
                 maxlength="80"
                 aria-describedby="erro-nome"
               />
+              <span class="campo-ok" data-icon="check"></span>
             </div>
-            <p class="field-error" id="erro-nome" hidden></p>
+            <p class="field-error" aria-live="polite" id="erro-nome" hidden></p>
           </div>
 
           <div class="field">
@@ -115,8 +117,9 @@
                 required
                 aria-describedby="erro-email"
               />
+              <span class="campo-ok" data-icon="check"></span>
             </div>
-            <p class="field-error" id="erro-email" hidden></p>
+            <p class="field-error" aria-live="polite" id="erro-email" hidden></p>
           </div>
 
           <div class="field">
@@ -152,7 +155,7 @@
                 <span class="strength__tip" id="forca-dica"></span>
               </p>
             </div>
-            <p class="field-error" id="erro-senha" hidden></p>
+            <p class="field-error" aria-live="polite" id="erro-senha" hidden></p>
             <p class="hint login__caps" id="caps" hidden>
               <span data-icon="alert-triangle"></span> Caps Lock está ativado.
             </p>
@@ -175,7 +178,7 @@
               />
             </div>
             <p class="hint" id="dica-convite">Este servidor só cria contas com o código de quem o administra.</p>
-            <p class="field-error" id="erro-convite" hidden></p>
+            <p class="field-error" aria-live="polite" id="erro-convite" hidden></p>
           </div>
 
           <div class="notice notice--danger" id="erro-geral" role="alert" hidden>
@@ -205,5 +208,6 @@
   <script src="assets/js/ui.js?v=10"></script>
   <script src="assets/js/login.js?v=2"></script>
   <script src="assets/js/app.js"></script>
+  <span id="fim" hidden></span>
 </body>
 </html>
