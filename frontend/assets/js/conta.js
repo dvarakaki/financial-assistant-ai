@@ -24,6 +24,7 @@
   async function preencher() {
     const sessao = await lerSessao();
     const usuario = sessao?.autenticado ? sessao.usuario : null;
+    window.UI.tirarEsqueleto(document.querySelector('.conta'));
     if (!usuario) {
       nome.textContent = 'Servidor indisponível';
       avatar.innerHTML = icon('alert-circle');
