@@ -43,7 +43,7 @@ from app import contas
 from app.config import CADASTRO_ABERTO, CADASTRO_CONVITE
 
 COOKIE_SESSAO = "assessoria_sessao"
-# Marca que o app Android acrescenta ao User-Agent (android/.../MainActivity.java).
+# Marca que o app Android acrescenta ao User-Agent (android/.../Rede.kt).
 MARCA_DO_APP = "AssessorIAApp"
 
 # Cabeçalhos que túneis (ngrok, cloudflared) e hospedagens (Render, Railway)
