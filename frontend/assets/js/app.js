@@ -15,10 +15,124 @@
 
   if ('serviceWorker' in navigator && window.isSecureContext) {
     navigator.serviceWorker.register('/sw.js').catch(() => { /* sem offline: o site segue igual */ });
+    // Com login, guarda o HTML das outras telas (sem dados da conta) para o
+    // esqueleto delas abrir na hora; na tela de login, esquece todas.
+    navigator.serviceWorker.ready
+      .then((r) => r.active?.postMessage(document.body.classList.contains('login-page') ? 'esquecer' : 'guardar'));
   }
 
   if (!nativo && !instalado) return;
-  document.documentElement.dataset.app = nativo ? 'android' : 'pwa';
+  const raiz = document.documentElement;
+  raiz.dataset.app = nativo ? 'android' : 'pwa';
+
+  /* ------------------------------------------------ toque: onda e vibração curta */
+  const TOCAVEIS = '.btn, .suggestion, .app-abas__item, .composer__send, .icon-btn, .aba, .nav__item, .conta__item, .historico__abrir, .app-avatar';
+  document.addEventListener('pointerdown', (evento) => {
+    const el = evento.target.closest?.(TOCAVEIS);
+    if (!el || el.disabled) return;
+    if (getComputedStyle(el).position === 'static') el.style.position = 'relative';
+    const area = el.getBoundingClientRect();
+    const caixa = document.createElement('span');
+    caixa.className = 'ondas';
+    caixa.innerHTML = '<span class="onda"></span>';
+    caixa.style.setProperty('--x', `${evento.clientX - area.left}px`);
+    caixa.style.setProperty('--y', `${evento.clientY - area.top}px`);
+    caixa.style.setProperty('--d', `${Math.hypot(area.width, area.height) * 2}px`);
+    el.appendChild(caixa);
+    setTimeout(() => caixa.remove(), 500);
+  }, { passive: true });
+  document.addEventListener('click', (evento) => {
+    if (evento.target.closest?.('.btn--primary, .app-abas__item, .composer__send, .app-fab, .chave, .segmented button, .cartao__check')) nativo?.toque?.();
+  });
+
+  /* ------------------------------------------------ teclado e rolagem */
+  let alturaCheia = window.innerHeight;
+  window.addEventListener('resize', () => {
+    alturaCheia = Math.max(alturaCheia, window.innerHeight);
+    const digitando = document.activeElement?.matches('input, textarea, select');
+    raiz.classList.toggle('com-teclado', digitando && window.innerHeight < alturaCheia - 150);
+  });
+  screen.orientation?.addEventListener('change', () => { alturaCheia = 0; });
+  const aoRolar = () => raiz.classList.toggle('rolou', window.scrollY > 4 || (document.getElementById('thread')?.scrollTop || 0) > 4);
+  window.addEventListener('scroll', aoRolar, { passive: true });
+  document.getElementById('thread')?.addEventListener('scroll', aoRolar, { passive: true });
+
+  // A caixa de mensagem não começa selecionada: no celular isso chamaria o teclado.
+  if (pagina === 'chat') document.activeElement?.blur();
+
+  /* ------------------------------------------------ servidor dormindo */
+  // O servidor gratuito dorme sem uso; se o esqueleto demora, a tela explica.
+  setTimeout(() => {
+    const esqueleto = () => document.querySelector('.is-esqueleto, .esq-conversa');
+    if (!esqueleto()) return;
+    const aviso = document.createElement('div');
+    aviso.className = 'app-acordando';
+    aviso.setAttribute('role', 'status');
+    aviso.textContent = 'Acordando o servidor… pode levar até um minuto.';
+    document.body.appendChild(aviso);
+    const relogio = setInterval(() => { if (!esqueleto()) { aviso.remove(); clearInterval(relogio); } }, 300);
+  }, 4000);
+
+  /* ------------------------------------------------ topo: conta e voltar */
+  function montarTopo() {
+    const topo = document.querySelector('.page-header');
+    if (!topo) return;
+    if (ABAS.some((aba) => aba.id === pagina)) {
+      let acoes = topo.querySelector('.page-header__actions');
+      if (!acoes) { acoes = document.createElement('div'); acoes.className = 'page-header__actions'; topo.append(acoes); }
+      const link = document.createElement('a');
+      link.className = 'app-avatar';
+      link.href = 'conta.html';
+      link.setAttribute('aria-label', 'Conta e configurações');
+      const letras = document.createElement('span');
+      letras.className = 'avatar';
+      try { letras.textContent = sessionStorage.getItem('app_iniciais') || ''; } catch { /* sem sessionStorage */ }
+      link.append(letras);
+      acoes.append(link);
+      document.addEventListener('ui:sessao', ({ detail }) => {
+        const nome = detail?.usuario?.nome;
+        if (!nome) return;
+        letras.textContent = UI.iniciais(nome);
+        try { sessionStorage.setItem('app_iniciais', letras.textContent); } catch { /* idem */ }
+        if (pagina === 'chat') saudar(nome);
+      });
+    } else if (!topo.querySelector('.page-header__voltar')) {
+      const voltar = document.createElement('a');
+      voltar.className = 'icon-btn page-header__voltar';
+      voltar.href = 'index.html';
+      voltar.setAttribute('aria-label', 'Voltar');
+      voltar.innerHTML = UI.icon('chevron-left');
+      voltar.addEventListener('click', (evento) => {
+        if (window.history.length < 2) return;
+        evento.preventDefault();
+        window.history.back();
+      });
+      topo.querySelector('.page-header__titles').before(voltar);
+    }
+  }
+
+  function saudar(nome) {
+    const titulo = document.getElementById('empty-title');
+    if (!titulo) return;
+    const hora = new Date().getHours();
+    const vez = hora < 5 || hora >= 18 ? 'Boa noite' : hora < 12 ? 'Bom dia' : 'Boa tarde';
+    titulo.textContent = `${vez}, ${String(nome).trim().split(/\s+/)[0]}. Como posso ajudar?`;
+  }
+
+  /* ------------------------------------------------ agenda: a semana em uma linha */
+  function montarSemana() {
+    const grade = document.getElementById('mini-grade');
+    if (!grade) return;
+    const marcar = () => {
+      const dias = [...grade.querySelectorAll('.mini__dia')];
+      const foco = dias.findIndex((d) => d.classList.contains('is-foco'));
+      if (foco < 0) return;
+      const inicio = foco - (foco % 7);
+      dias.forEach((d, i) => d.classList.toggle('na-semana', i >= inicio && i < inicio + 7));
+    };
+    new MutationObserver(marcar).observe(grade, { childList: true });
+    marcar();
+  }
 
   /* ------------------------------------------------ abas */
   const ABAS = [
@@ -28,6 +142,15 @@
     { id: 'painel', href: 'painel.html', icone: 'layout-dashboard', rotulo: 'Painel' },
     { id: 'extrato', href: 'extrato.html', icone: 'receipt', rotulo: 'Extrato' },
   ];
+
+  // A tela nova entra do lado da aba escolhida (app.css: data-ida).
+  function irPara(indice) {
+    const atual = ABAS.findIndex((aba) => aba.id === pagina);
+    if (atual >= 0) {
+      try { sessionStorage.setItem('app_ida', indice > atual ? 'frente' : 'tras'); } catch { /* sem o deslize */ }
+    }
+    window.location.replace(ABAS[indice].href);
+  }
 
   function montarAbas() {
     if (!document.getElementById('sidebar')) return;
@@ -47,12 +170,14 @@
         window.scrollTo({ top: 0, behavior: 'smooth' });
         return;
       }
-      window.location.replace(link.getAttribute('href'));
+      irPara(ABAS.findIndex((aba) => aba.href === link.getAttribute('href')));
     });
     document.body.appendChild(barra);
     document.documentElement.classList.add('com-abas');
   }
   montarAbas();
+  montarTopo();
+  montarSemana();
 
   if (!nativo) return;
 
@@ -71,7 +196,7 @@
     }
     if (ABAS.some((aba) => aba.id === pagina)) {
       if (pagina === 'chat') return 'sair';
-      window.location.replace('index.html');
+      irPara(0);
       return 'feito';
     }
     if (pagina) {   // conta, perfil, monitor
